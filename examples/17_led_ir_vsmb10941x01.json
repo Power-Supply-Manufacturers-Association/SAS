@@ -1,0 +1,64 @@
+{
+    "led": {
+        "manufacturerInfo": {
+            "name": "Vishay",
+            "reference": "VSMB10941X01",
+            "datasheetUrl": "https://www.vishay.com/docs/84415/vsmb10941x01.pdf",
+            "datasheetInfo": {
+                "part": {
+                    "partNumber": "VSMB10941X01",
+                    "emission": "infrared",
+                    "dieMaterial": "AlGaAs",
+                    "lens": "waterClear",
+                    "qualification": "AEC-Q101",
+                    "description": "High Speed Infrared Emitting Diode, 940 nm, GaAlAs, MQW, side view"
+                },
+                "emitters": [
+                    {
+                        "electrical": {
+                            "forwardVoltage": {
+                                "minimum": 1.0,
+                                "nominal": 1.2,
+                                "maximum": 1.5
+                            },
+                            "forwardVoltageCurrent": 0.02,
+                            "forwardCurrentMax": 0.1,
+                            "peakForwardCurrent": 0.2,
+                            "peakForwardCurrentDuty": 0.5,
+                            "peakForwardCurrentPulseWidth": 0.0001,
+                            "surgeForwardCurrent": 1.0,
+                            "surgeForwardCurrentDuration": 0.0001,
+                            "reverseVoltageMax": 5,
+                            "reverseCurrent": 5e-06,
+                            "reverseCurrentVoltage": 5,
+                            "powerDissipationMax": 0.16,
+                            "junctionCapacitance": 6e-11,
+                            "riseTime": 1.5e-08,
+                            "fallTime": 1.5e-08
+                        },
+                        "optical": {
+                            "testCurrent": 0.02,
+                            "radiantIntensity": {
+                                "minimum": 0.0005,
+                                "nominal": 0.001,
+                                "maximum": 0.0015
+                            },
+                            "peakWavelength": {
+                                "minimum": 9.2e-07,
+                                "nominal": 9.4e-07,
+                                "maximum": 9.6e-07
+                            },
+                            "spectralBandwidth": 2.5e-08,
+                            "halfIntensityAngleHorizontal": 77.5,
+                            "halfIntensityAngleVertical": 72.5
+                        }
+                    }
+                ],
+                "thermal": {
+                    "junctionTemperatureMax": 105,
+                    "thermalResistanceJunctionAmbient": 450
+                }
+            }
+        }
+    }
+}

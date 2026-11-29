@@ -43,6 +43,7 @@ SAS_SCHEMA_FILES = [
     "thyristor.json",
     "jfet.json",
     "optocoupler.json",
+    "led.json",
     "module.json",
     "inputs/designRequirements.json",
 ]
@@ -1511,3 +1512,46 @@ def test_tvs_polarity_absent_still_valid(sas_validator, tvs_doc):
     """Absent = not stated; existing TVS/ESD rows without it stay valid."""
     assert "polarity" not in _tvs_electrical(tvs_doc)
     assert_valid(sas_validator, tvs_doc)
+
+
+# ---------------------------------------------------------------------------
+# LED kind (Alf 2026-11-29 approval, TAS/docs/proposals/2026-11-29-leds.md)
+# ---------------------------------------------------------------------------
+
+LED_EXAMPLE = "17_led_ir_vsmb10941x01.json"
+
+
+def test_led_example_validates(sas_validator):
+    doc = _ex(LED_EXAMPLE)
+    assert list(doc) == ["led"]
+    assert_valid(sas_validator, doc)
+
+
+def test_led_seed_valid(sas_validator):
+    assert_valid(sas_validator, {"led": {}})
+
+
+def test_led_requires_emitters(sas_validator):
+    doc = _ex(LED_EXAMPLE)
+    del _di(doc)["emitters"]
+    assert_invalid_deep(sas_validator, doc, contains="'emitters' is a required property")
+
+
+def test_led_part_rejects_the_shared_sas_technology(sas_validator):
+    # led.json composes PEAS datasheetInfoPartBase, not the SAS part (Si/SiC/GaN/GaAs/Ge technology).
+    doc = _ex(LED_EXAMPLE)
+    _di(doc)["part"]["technology"] = "GaAs"
+    assert_invalid_deep(sas_validator, doc, contains="Unevaluated properties are not allowed")
+
+
+def test_led_half_intensity_angle_is_degrees_off_axis(sas_validator):
+    # The full viewing angle 2*phi can reach 180+; the stored half angle phi cannot exceed 180.
+    doc = _ex(LED_EXAMPLE)
+    _di(doc)["emitters"][0]["optical"]["halfIntensityAngle"] = 200
+    assert_invalid_deep(sas_validator, doc, contains="200 is greater than the maximum of 180")
+
+
+def test_led_and_diode_in_one_document_rejected(sas_validator):
+    doc = {"led": _ex(LED_EXAMPLE)["led"], "diode": _ex("02_diode_stps30l60ct.json")["diode"]}
+    assert_invalid(sas_validator, doc, contains="is valid under each of")
+

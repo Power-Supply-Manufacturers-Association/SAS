@@ -13,7 +13,7 @@
 
 ## What is SAS?
 
-**SAS is a standardized way to describe semiconductor components** -- MOSFETs, diodes, IGBTs, BJTs, thyristors (SCR, triac, sidac, diac, thyristor surge protectors), JFETs, optocouplers and multi-die power modules -- used in power electronics. It captures everything from absolute maximum ratings and electrical characteristics to SPICE model parameters and characteristic curves, all in a single machine-readable JSON file.
+**SAS is a standardized way to describe semiconductor components** -- MOSFETs, diodes, IGBTs, BJTs, thyristors (SCR, triac, sidac, diac, thyristor surge protectors), JFETs, optocouplers, LEDs (visible, white, IR and UV emitters) and multi-die power modules -- used in power electronics. It captures everything from absolute maximum ratings and electrical characteristics to SPICE model parameters and characteristic curves, all in a single machine-readable JSON file.
 
 SAS is part of the **OpenConverters** family of agnostic structures:
 
@@ -22,7 +22,7 @@ PEAS (Power Electronics Agnostic Structure) -- Universal container
  |
  +-- MAS (Magnetic Agnostic Structure) -- Inductors, transformers, chokes
  +-- CAS (Capacitor Agnostic Structure) -- Capacitors
- +-- SAS (Semiconductor Agnostic Structure) -- MOSFETs, diodes, IGBTs, BJTs, thyristors, JFETs, optocouplers, power modules
+ +-- SAS (Semiconductor Agnostic Structure) -- MOSFETs, diodes, IGBTs, BJTs, thyristors, JFETs, optocouplers, LEDs, power modules
  +-- RAS (Resistor Agnostic Structure) -- Resistors
 ```
 
@@ -68,7 +68,7 @@ Every SAS document has three parts, matching the PEAS pattern:
 ### The field-name discriminator
 
 `SAS.json` carries `inputs`, `outputs`, and **exactly one** of
-`{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, module}` — enforced by a top-level `oneOf`. **The field name
+`{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, led, module}` — enforced by a top-level `oneOf`. **The field name
 *is* the discriminator; there is no `deviceType` property.** Each device field
 `$ref`s its own schema file, so a MOSFET document simply has no `diode` key and
 vice versa:
@@ -84,6 +84,7 @@ SAS.json
   |     +-- thyristor  ./thyristor.json   (SCR, triac, sidac, diac, surge protector)
   |     +-- jfet       ./jfet.json
   |     +-- optocoupler ./optocoupler.json
+  |     +-- led        ./led.json   (visible / white / IR / UV emitter)
   |     +-- module     ./module.json   (multi-die power module)
   +-- outputs[]        ./outputs.json  (aligned positionally with inputs.operatingPoints)
 ```
@@ -94,7 +95,7 @@ Each device file has the same outer shape — `manufacturerInfo` (+ nested
 prefixes — the file it lives in already fixes the device type):
 
 ```
-<device>.json                       (mosfet | diode | igbt | bjt | thyristor | jfet | optocoupler | module)
+<device>.json                       (mosfet | diode | igbt | bjt | thyristor | jfet | optocoupler | led | module)
   +-- manufacturerInfo
   |     +-- name, reference, status, family, datasheetUrl, spiceModel, ...
   |     +-- datasheetInfo
@@ -324,7 +325,7 @@ The Foster network allows accurate transient thermal simulation -- essential for
 ```
 SAS/
 +-- schemas/
-|   +-- SAS.json              Top-level: inputs + (one of mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/module) + outputs
+|   +-- SAS.json              Top-level: inputs + (one of mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/led/module) + outputs
 |   +-- mosfet.json           MOSFET device data
 |   +-- diode.json            Diode device data (per-subType required-field rules)
 |   +-- igbt.json             IGBT device data
@@ -332,6 +333,7 @@ SAS/
 |   +-- thyristor.json        Thyristor device data (SCR, triac, sidac, diac, surge protector)
 |   +-- jfet.json             JFET device data
 |   +-- optocoupler.json      Optocoupler device data (isolation = PEAS isolationRating)
+|   +-- led.json              LED device data (emitters[]: electrical + optical per die)
 |   +-- module.json           Multi-die power module data (topology + per-switch $refs)
 |   +-- inputs.json           Operating points + design requirements
 |   +-- inputs/
@@ -353,6 +355,7 @@ SAS/
 |   +-- 10_thyristor_protector_tisp4350h3bj.json  bidirectional telecom surge protector, 8 impulse ratings
 |   +-- 11_optocoupler_vo617a_3.json      phototransistor optocoupler, CTR 100..200 % bin, 5300 V RMS
 |   +-- 12_jfet_jfe150.json                low-noise n-channel JFET
+|   +-- 17_led_ir_vsmb10941x01.json        940 nm infrared emitter (radiometric output)
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
@@ -544,7 +547,7 @@ SAS ships **no part data**: the `data/` directory is empty by design. It is rese
 manufacturing building blocks (semiconductor dies and packages), none of which have been
 catalogued yet. All finished, orderable semiconductors live in `TAS/data/`
 (`mosfets.ndjson`, `diodes.ndjson`, `igbts.ndjson`, `bjts.ndjson`, `thyristors.ndjson`,
-`jfets.ndjson`, `optocouplers.ndjson`) as PEAS-wrapped
+`jfets.ndjson`, `optocouplers.ndjson`, `leds.ndjson`) as PEAS-wrapped
 `{"semiconductor": {...}}` records validated against these SAS schemas.
 
 ---

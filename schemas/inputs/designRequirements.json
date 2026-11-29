@@ -22,6 +22,7 @@
                         "thyristor",
                         "jfet",
                         "optocoupler",
+                        "led",
                         "module"
                     ]
                 },
@@ -341,6 +342,38 @@
                         },
                         "numberOfChannels": {
                             "description": "Required number of channels",
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    "required": []
+                },
+                {
+                    "description": "LED-specific requirements",
+                    "properties": {
+                        "deviceType": {
+                            "const": "led"
+                        },
+                        "emission": {
+                            "description": "Required spectral class (part-side anchor: led.json emission).",
+                            "$ref": "../led.json#/$defs/emission"
+                        },
+                        "peakWavelength": {
+                            "description": "Acceptable peak-wavelength window, in m: minimum / maximum are the window edges.",
+                            "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                        },
+                        "ratedForwardCurrent": {
+                            "description": "Required minimum continuous forward-current rating I_F, in A",
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "maximumForwardVoltage": {
+                            "description": "Maximum allowed forward voltage V_F at the operating current, in V",
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "numberOfEmitters": {
+                            "description": "Required number of emitter dies / colour channels",
                             "type": "integer",
                             "minimum": 1
                         }

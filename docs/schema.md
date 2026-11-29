@@ -20,15 +20,16 @@ optocoupler records
 [`examples/08_thyristor_scr_bt151_500r.json`](../examples/08_thyristor_scr_bt151_500r.json),
 [`examples/09_thyristor_triac_bta16_600b.json`](../examples/09_thyristor_triac_bta16_600b.json),
 [`examples/10_thyristor_protector_tisp4350h3bj.json`](../examples/10_thyristor_protector_tisp4350h3bj.json),
-[`examples/11_optocoupler_vo617a_3.json`](../examples/11_optocoupler_vo617a_3.json) and
-[`examples/12_jfet_jfe150.json`](../examples/12_jfet_jfe150.json).
+[`examples/11_optocoupler_vo617a_3.json`](../examples/11_optocoupler_vo617a_3.json),
+[`examples/12_jfet_jfe150.json`](../examples/12_jfet_jfe150.json) and the infrared LED
+[`examples/17_led_ir_vsmb10941x01.json`](../examples/17_led_ir_vsmb10941x01.json).
 
 ---
 
 ## Table of Contents
 
 - [Top-Level Structure (SAS.json)](#top-level-structure)
-- [Device Documents (mosfet.json, diode.json, igbt.json, bjt.json, thyristor.json, jfet.json, optocoupler.json, module.json)](#device-documents)
+- [Device Documents (mosfet.json, diode.json, igbt.json, bjt.json, thyristor.json, jfet.json, optocoupler.json, led.json, module.json)](#device-documents)
   - [manufacturerInfo](#manufacturerinfo)
   - [distributorsInfo](#distributorsinfo)
   - [substitutesInfo](#substitutesinfo)
@@ -75,6 +76,10 @@ optocoupler records
 - [Optocoupler Sections](#optocoupler-sections)
   - [optocouplerElectrical](#optocouplerelectrical)
   - [Optocoupler isolation](#optocoupler-isolation)
+- [LED Sections](#led-sections)
+  - [ledPart](#ledpart)
+  - [ledElectrical](#ledelectrical)
+  - [ledOptical](#ledoptical)
 - [Power Module Sections](#power-module-sections)
   - [moduleElectrical](#moduleelectrical)
   - [moduleSwitchingEnergy](#moduleswitchingenergy)
@@ -95,7 +100,7 @@ optocoupler records
 
 **File**: `schemas/SAS.json`
 
-An SAS document carries `inputs`, **exactly one** of `{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, module}`, and
+An SAS document carries `inputs`, **exactly one** of `{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, led, module}`, and
 `outputs`. **The field name is the discriminator** — there is no `deviceType` property
 anywhere in the component data, and a `deviceType` key inside `part` is rejected
 (`additionalProperties: false`).
@@ -110,13 +115,14 @@ anywhere in the component data, and a `deviceType` key inside `part` is rejected
 | `thyristor` | [thyristor.json](#thyristor-sections) | oneOf | Thyristor: SCR, triac, sidac, diac, thyristor surge protector |
 | `jfet` | [jfet.json](#jfet-sections) | oneOf | Junction FET (n- or p-channel; Si, SiC) |
 | `optocoupler` | [optocoupler.json](#optocoupler-sections) | oneOf | Optocoupler (LED input, photo-detector output, isolation barrier) |
+| `led` | [led.json](#led-sections) | oneOf | Light-emitting diode: visible, white, infrared or ultraviolet emitter, single- or multi-die |
 | `module` | [module.json](#power-module-sections) | oneOf | Multi-die power module (half-bridge, full-bridge, sixpack, chopper, ...) |
 | `outputs` | array of [outputs](#outputs) | See below | Computed results; `outputs[i]` aligns positionally with `inputs.operatingPoints[i]` |
 
 Structural rules:
 
 - `oneOf`: exactly one of `mosfet` / `diode` / `igbt` / `bjt` / `thyristor` / `jfet` / `optocoupler` /
-  `module` must be present.
+  `led` / `module` must be present.
 - `anyOf`: either **both** `inputs` and `outputs` are present (a full design document), or
   the document has **only** the device field (`maxProperties: 1` — a bare part record).
 - `additionalProperties: false` — no extra fields allowed at the top level.
@@ -126,9 +132,11 @@ Structural rules:
 ## Device Documents
 
 **Files**: `schemas/mosfet.json`, `schemas/diode.json`, `schemas/igbt.json`, `schemas/bjt.json`,
-`schemas/thyristor.json`, `schemas/jfet.json`, `schemas/optocoupler.json`, `schemas/module.json`
+`schemas/thyristor.json`, `schemas/jfet.json`, `schemas/optocoupler.json`, `schemas/led.json`,
+`schemas/module.json`
 
-All eight device files share the same outer shape:
+All nine device files share the same outer shape (`led.json` has no top-level `spiceModel`; its
+`datasheetInfo` is described in [LED Sections](#led-sections)):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -1134,6 +1142,94 @@ CTI / material group / pollution degree. See the PEAS schema reference for the f
 
 ---
 
+## LED Sections
+
+**File**: `schemas/led.json` (`$defs`) — added 2026-11-29 (Alf's approval of
+`TAS/docs/proposals/2026-11-29-leds.md`, SAS chosen over a new optoelectronics module).
+
+Visible, white, infrared and ultraviolet emitters. The record is `{"semiconductor": {"led": {...}}}`
+(catalogue file `TAS/data/leds.ndjson`). Optical output is stated **radiometrically** (W, W/sr) as
+well as **photometrically** (lm, cd), because most catalogued emitters are IR / UV parts. The LED
+inside an optocoupler stays in `optocoupler.json`.
+
+`datasheetInfo` is closed: `part` and `emitters` are required; `thermal` is the SAS `thermal`
+(PEAS `datasheetInfoThermalSemiconductor`), `mechanical` the SAS `mechanical`, `provenance` PEAS.
+`emitters[]` has one entry per emitter die / colour channel (one for a single-colour LED, three for
+RGB), each with its own `electrical` and `optical` block. Seed: `{"led": {}}`.
+
+Decisions taken with the proposal's recommended options:
+
+- **One test condition per emitter**: every optical figure is stated at `optical.testCurrent`. A
+  sheet whose rows use different currents keeps the set measured at one current (the headline row).
+- **Wavelengths in m** (940 nm is `9.4e-7`), strict SI.
+- **Multi-emitter parts** are one record with several `emitters[]`, not one record per channel.
+- **Angles in degrees** as printed (the PEAS RF-band decision; a documented exception like dB).
+- **Not stored (gap)**: junction-to-solder-point thermal resistance R_thJS and the ambient
+  operating-temperature range. The SAS `thermal` block (PEAS `datasheetInfoThermalSemiconductor`)
+  has no field for either; adding them is a PEAS change that was not approved.
+
+### ledPart
+
+PEAS `datasheetInfoPartBase` (`partNumber` required, `series`, `case`, `description`) plus the
+fields below, sealed with `unevaluatedProperties: false`. It is NOT the SAS shared `part`: that
+one requires a Si / SiC / GaN / GaAs / Ge `technology`, which does not describe emitter dies, so a
+`technology` key is rejected here.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `emission` | string (enum, `$defs/emission`) | No | Spectral class: `visible`, `white`, `infrared`, `ultraviolet`, `multiColor`. Anchor of the requirement-side `emission`. |
+| `dieMaterial` | string (enum) | No | Emitter semiconductor as printed: `InGaN`, `AlInGaP`, `AlGaAs`, `GaAs`, `GaP`, `AlGaN`, `InGaAs`, `InGaAsP`, `SiC` |
+| `lens` | string (enum) | No | `waterClear`, `diffused`, `tinted`, `dome`, `flat`, `none` |
+| `qualification` | string | No | Qualification standard as printed (e.g. `AEC-Q101`) |
+| `photobiologicalRiskGroup` | string (enum) | No | IEC 62471 risk group: `exempt`, `riskGroup1`, `riskGroup2`, `riskGroup3` |
+| `esdWithstandVoltage` | number | No | HBM ESD withstand, in V. (exclusiveMinimum 0) |
+
+### ledElectrical
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `forwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V_F, in V, at `forwardVoltageCurrent` |
+| `forwardVoltageCurrent` | number | No | Forward current of the V_F figure, in A |
+| `forwardCurrentMax` | number | No | I_F absolute maximum continuous, in A |
+| `peakForwardCurrent` | number | No | I_FM, in A, at `peakForwardCurrentDuty` / `peakForwardCurrentPulseWidth` |
+| `peakForwardCurrentDuty` | number (0..1] | No | Duty cycle of I_FM, fraction |
+| `peakForwardCurrentPulseWidth` | number | No | Pulse width of I_FM, in s |
+| `surgeForwardCurrent` | number | No | I_FSM, in A, for `surgeForwardCurrentDuration` |
+| `surgeForwardCurrentDuration` | number | No | Duration of I_FSM, in s |
+| `reverseVoltageMax` | number | No | V_R absolute maximum, in V |
+| `reverseCurrent` | number (>= 0) | No | I_R maximum, in A, at `reverseCurrentVoltage` |
+| `reverseCurrentVoltage` | number | No | Reverse voltage of the I_R figure, in V |
+| `powerDissipationMax` | number | No | P_V absolute maximum, in W |
+| `junctionCapacitance` | number | No | C_J, in F |
+| `forwardVoltageTemperatureCoefficient` | number | No | TC of V_F, in V/K |
+| `riseTime` / `fallTime` | number | No | Optical rise / fall time, in s |
+
+### ledOptical
+
+All figures at `testCurrent`.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `testCurrent` | number | No | Forward current at which the optical figures are stated, in A |
+| `peakWavelength` / `dominantWavelength` / `centroidWavelength` | [dimensionWithTolerance](#dimensionwithtolerance) | No | λ_p / λ_d (visible) / λ_centroid, in m |
+| `spectralBandwidth` | number | No | Δλ FWHM, in m |
+| `wavelengthTemperatureCoefficient` | number | No | in m/K |
+| `luminousFlux` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Φ_v, in lm |
+| `luminousIntensity` | [dimensionWithTolerance](#dimensionwithtolerance) | No | I_v, in cd |
+| `radiantFlux` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Φ_e, in W |
+| `radiantIntensity` | [dimensionWithTolerance](#dimensionwithtolerance) | No | I_e, in W/sr |
+| `halfIntensityAngle` | number (0..180] | No | φ, the off-axis angle at 50 % intensity, in degrees. A sheet's "viewing angle 2φ½ = 130°" is stored as 65. |
+| `halfIntensityAngleHorizontal` / `halfIntensityAngleVertical` | number (0..180] | No | φ per plane, in degrees |
+| `correlatedColorTemperature` | [dimensionWithTolerance](#dimensionwithtolerance) | No | CCT, in K (white) |
+| `colorRenderingIndex` | [dimensionWithTolerance](#dimensionwithtolerance) | No | CRI Ra (white), dimensionless |
+| `wallPlugEfficiency` | number (0..1] | No | Optical output / electrical input at `testCurrent`, fraction |
+| `intensityTemperatureCoefficient` | number | No | Relative output change per K, fraction (−0.3 %/K is −0.003) |
+| `bins` | array of `{quantity, code, minimum, maximum}` | No | The bins the part number selects; `quantity` ∈ `luminousFlux`, `luminousIntensity`, `radiantFlux`, `radiantIntensity`, `peakWavelength`, `dominantWavelength`, `forwardVoltage`, `correlatedColorTemperature`; limits in the quantity's SI unit |
+
+See `examples/17_led_ir_vsmb10941x01.json` (Vishay VSMB10941X01, the 20 mA row set).
+
+---
+
 ## Power Module Sections
 
 **File**: `schemas/module.json` (`$defs`)
@@ -1236,7 +1332,7 @@ Common fields (semiconductor layer + PEAS base):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `deviceType` | string (enum) | **Yes** | `"mosfet"`, `"diode"`, `"igbt"`, `"bjt"`, `"thyristor"`, `"jfet"`, `"optocoupler"`, `"module"` — selects the per-type branch below |
+| `deviceType` | string (enum) | **Yes** | `"mosfet"`, `"diode"`, `"igbt"`, `"bjt"`, `"thyristor"`, `"jfet"`, `"optocoupler"`, `"led"`, `"module"` — selects the per-type branch below |
 | `maximumJunctionTemperature` | number | No | Maximum allowed junction temperature, in Celsius |
 | `maximumPowerDissipation` | number (>= 0) | No | Maximum allowed continuous power dissipation, in W |
 | `role` | string (enum) | No | Semiconductor role in the converter: `mainSwitch`, `synchronousRectifier`, `freewheelingDiode`, `clampDiode`, `bootstrapDiode`, `lineRectifier`, `bridgeRectifier`, `bodyDiode`, `inrushLimiter`, `esdProtection`, `tvs`, `zenerReference`, `smallSignal`, `acSwitch`, `overvoltageProtection`, `isolatedFeedback` |
@@ -1263,6 +1359,7 @@ Per-`deviceType` optional fields (`oneOf`, discriminated by `deviceType`; every 
 | `thyristor` | `thyristorType` (enum, `$ref`s the part-side anchor `thyristor.json#/$defs/subType`), `ratedOffStateVoltage` (V, minimum V_DRM), `ratedRmsOnStateCurrent` (A, minimum I_T(RMS)), `maximumGateTriggerCurrent` (A, worst quadrant for a triac), `maximumBreakoverVoltage` (V) |
 | `jfet` | `channel` (enum, anchor `jfet.json#/$defs/subType`), `ratedDrainSourceVoltage` (V, minimum V_DS or V_GD), `minimumSaturationDrainCurrent` (A, I_DSS), `maximumVoltageNoiseDensity` (V/sqrt(Hz)) |
 | `optocoupler` | `outputType` (enum, anchor `optocoupler.json#/$defs/subType`), `minimumIsolationVoltage` (V RMS, V_ISO), `minimumCurrentTransferRatio` (fraction), `ratedCollectorEmitterVoltage` (V), `numberOfChannels` (integer >= 1) |
+| `led` | `emission` (enum, anchor `led.json#/$defs/emission`), `peakWavelength` (window in m, dimensionWithTolerance), `ratedForwardCurrent` (A, minimum I_F rating), `maximumForwardVoltage` (V), `numberOfEmitters` (integer >= 1) |
 | `module` | `moduleTopology` (enum, `$ref`s the part-side anchor `module.json#/$defs/topology` — named `moduleTopology` because the PEAS base already carries a converter-level `topology`), `allowedSwitchTechnologies` (array, anchor `module.json#/$defs/switchTechnology`), `ratedBlockingVoltage` (V, per switch), `ratedContinuousCurrent` (A, per switch), `maximumSwitchingLossPerCycle` (J, per switch), `minimumIsolationVoltage` (V), `requireIntegratedNtc` (boolean) |
 
 ---
@@ -1374,8 +1471,8 @@ canonical definition lives in `PEAS/schemas/utils.json#/$defs/provenance` (mirro
 ### The device discriminator (no enum)
 
 The device type of the component data is **not** an enum field — it is the name of the
-top-level field: `mosfet`, `diode`, `igbt`, `bjt`, `thyristor`, `jfet`, `optocoupler`, or
-`module`. The only `deviceType` enum in SAS is in `inputs.designRequirements` (the same eight
+top-level field: `mosfet`, `diode`, `igbt`, `bjt`, `thyristor`, `jfet`, `optocoupler`, `led`, or
+`module`. The only `deviceType` enum in SAS is in `inputs.designRequirements` (the same nine
 values), where it states the *required* device type.
 
 ### technology
