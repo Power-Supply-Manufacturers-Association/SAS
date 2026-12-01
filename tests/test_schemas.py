@@ -1568,6 +1568,7 @@ def _make_bridge(doc):
     di["part"]["dieConfiguration"] = "array"
     di["part"]["internalConnection"] = "bridge"
     di["electrical"]["numberOfElements"] = 4
+    di["electrical"]["rectifiedOutputCurrent"] = 4.0
     return doc
 
 
@@ -1590,3 +1591,27 @@ def test_bridge_count_is_four(sas_validator, diode_doc):
 def test_bridge_is_diode_only(sas_validator, mosfet_doc):
     _mosfet_di(mosfet_doc)["part"]["internalConnection"] = "bridge"
     assert_invalid(sas_validator, mosfet_doc)
+
+
+# --- Bridge output current (Alf 2026-12-01: SAS proposal bridge-rectified-output-current.md) ---
+
+def test_bridge_without_per_diode_forward_current_validates(sas_validator, diode_doc):
+    _diode_di(_make_bridge(diode_doc))["electrical"].pop("forwardCurrent", None)
+    assert_valid(sas_validator, diode_doc)
+
+
+def test_bridge_requires_rectified_output_current(sas_validator, diode_doc):
+    el = _diode_di(_make_bridge(diode_doc))["electrical"]
+    el.pop("rectifiedOutputCurrent")
+    assert "forwardCurrent" in el  # a per-diode figure alone does not replace the printed output current
+    assert_invalid(sas_validator, diode_doc)
+
+
+def test_rectified_output_current_is_bridge_only(sas_validator, diode_doc):
+    _diode_di(diode_doc)["electrical"]["rectifiedOutputCurrent"] = 4.0
+    assert_invalid(sas_validator, diode_doc)
+
+
+def test_rectifier_still_requires_forward_current(sas_validator, diode_doc):
+    _diode_di(diode_doc)["electrical"].pop("forwardCurrent")
+    assert_invalid(sas_validator, diode_doc)

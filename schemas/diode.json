@@ -236,9 +236,35 @@
                                 }
                             },
                             "else": {
-                                "properties": {
-                                    "electrical": {
-                                        "$ref": "#/$defs/rectifierElectricalRequired"
+                                "if": {
+                                    "properties": {
+                                        "part": {
+                                            "properties": {
+                                                "internalConnection": {
+                                                    "const": "bridge"
+                                                }
+                                            },
+                                            "required": [
+                                                "internalConnection"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "part"
+                                    ]
+                                },
+                                "then": {
+                                    "properties": {
+                                        "electrical": {
+                                            "$ref": "#/$defs/bridgeElectricalRequired"
+                                        }
+                                    }
+                                },
+                                "else": {
+                                    "properties": {
+                                        "electrical": {
+                                            "$ref": "#/$defs/rectifierElectricalRequired"
+                                        }
                                     }
                                 }
                             }
@@ -360,6 +386,17 @@
                             "dies": {
                                 "minItems": 4,
                                 "maxItems": 4
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "electrical": {
+                                "not": {
+                                    "required": [
+                                        "rectifiedOutputCurrent"
+                                    ]
+                                }
                             }
                         }
                     }
@@ -668,6 +705,11 @@
                     "type": "number",
                     "description": "I_F(AV) in Amperes, per diode (per leg for dual packages)"
                 },
+                "rectifiedOutputCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Bridge rectifiers only (part.internalConnection 'bridge'): the maximum average rectified OUTPUT current of the whole bridge, in Amperes, as the datasheet prints it (e.g. GBU4K 4.0 A). A package value, so it does not go in the per-diode forwardCurrent and is never divided by the diode count."
+                },
                 "surgeCurrent": {
                     "type": "number",
                     "description": "I_FSM in Amperes"
@@ -890,6 +932,14 @@
                         "peakPulsePower"
                     ]
                 }
+            ]
+        },
+        "bridgeElectricalRequired": {
+            "description": "Fields a bridge rectifier's (per-diode) electrical block must state: the per-diode V_RRM and V_F, plus the bridge's printed rectifiedOutputCurrent. forwardCurrent is not required (bridge sheets print only the output current); state it only where the sheet prints a per-diode figure.",
+            "required": [
+                "reverseVoltage",
+                "forwardVoltage",
+                "rectifiedOutputCurrent"
             ]
         },
         "rectifierElectricalRequired": {
