@@ -70,7 +70,7 @@
         },
         "internalConnection": {
             "title": "dieInternalConnection",
-            "description": "How the die are wired to each other INSIDE the package, when the datasheet says so. 'independent' = no internal connection between the die; 'commonDrain' / 'commonSource' = the stated terminals are bonded internally (YAGEO prints 'Common-Drain' in its own Configuration column); 'halfBridge' = the drain of one die is bonded to the source of the other, forming a switching node (Infineon 'Dual SSO8 HB', TI power blocks). Omit when the datasheet does not state the internal arrangement — do not infer it from the package or the part number. Diode packages: 'commonCathode' / 'commonAnode' = the two cathodes / anodes are bonded to one pin (e.g. center-tap TO-220AB rectifiers such as STPS30L60CT, BAT54C / BAT54A); 'series' = the anode of one diode is bonded to the cathode of the other (BAV99, BAT54S). BJT packages: 'commonEmitter' / 'commonBase' / 'commonCollector' = the stated terminals of the die are bonded to one pin inside the package; 'currentMirror' = the two bases are tied and one transistor is diode-connected inside the package (BCV61/62, BCM61/62). Omit when the datasheet does not state it, as for every other value.",
+            "description": "How the die are wired to each other INSIDE the package, when the datasheet says so. 'independent' = no internal connection between the die; 'commonDrain' / 'commonSource' = the stated terminals are bonded internally (YAGEO prints 'Common-Drain' in its own Configuration column); 'halfBridge' = the drain of one die is bonded to the source of the other, forming a switching node (Infineon 'Dual SSO8 HB', TI power blocks). Omit when the datasheet does not state the internal arrangement — do not infer it from the package or the part number. Diode packages: 'commonCathode' / 'commonAnode' = the two cathodes / anodes are bonded to one pin (e.g. center-tap TO-220AB rectifiers such as STPS30L60CT, BAT54C / BAT54A); 'series' = the anode of one diode is bonded to the cathode of the other (BAV99, BAT54S); 'bridge' = four diodes wired as a full-wave bridge rectifier with two AC pins and the DC+ / DC- pins (GBU4K, KBP206, MB6S), stated by the datasheet's own 'bridge rectifier' title or its internal-circuit drawing. BJT packages: 'commonEmitter' / 'commonBase' / 'commonCollector' = the stated terminals of the die are bonded to one pin inside the package; 'currentMirror' = the two bases are tied and one transistor is diode-connected inside the package (BCV61/62, BCM61/62). Omit when the datasheet does not state it, as for every other value.",
             "type": "string",
             "enum": [
                 "independent",
@@ -80,6 +80,7 @@
                 "commonCathode",
                 "commonAnode",
                 "series",
+                "bridge",
                 "commonEmitter",
                 "commonBase",
                 "commonCollector",

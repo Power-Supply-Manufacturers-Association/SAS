@@ -120,7 +120,8 @@
                                         "independent",
                                         "commonCathode",
                                         "commonAnode",
-                                        "series"
+                                        "series",
+                                        "bridge"
                                     ]
                                 }
                             }
@@ -311,6 +312,54 @@
                                         "minimum": 3
                                     }
                                 }
+                            }
+                        }
+                    }
+                },
+                {
+                    "$comment": "A bridge rectifier is four diodes: it is an 'array', and a package-level electrical block (per diode) states numberOfElements = 4; per-die descriptions list exactly four.",
+                    "if": {
+                        "required": [
+                            "part"
+                        ],
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "internalConnection"
+                                ],
+                                "properties": {
+                                    "internalConnection": {
+                                        "const": "bridge"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "dieConfiguration"
+                                ],
+                                "properties": {
+                                    "dieConfiguration": {
+                                        "const": "array"
+                                    }
+                                }
+                            },
+                            "electrical": {
+                                "required": [
+                                    "numberOfElements"
+                                ],
+                                "properties": {
+                                    "numberOfElements": {
+                                        "const": 4
+                                    }
+                                }
+                            },
+                            "dies": {
+                                "minItems": 4,
+                                "maxItems": 4
                             }
                         }
                     }

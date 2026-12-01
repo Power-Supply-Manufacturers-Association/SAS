@@ -1555,3 +1555,38 @@ def test_led_and_diode_in_one_document_rejected(sas_validator):
     doc = {"led": _ex(LED_EXAMPLE)["led"], "diode": _ex("02_diode_stps30l60ct.json")["diode"]}
     assert_invalid(sas_validator, doc, contains="is valid under each of")
 
+
+
+# --- Bridge rectifier: internalConnection 'bridge' (Alf 2026-12-01 approval) ---
+
+def _diode_di(doc):
+    return doc["diode"]["manufacturerInfo"]["datasheetInfo"]
+
+
+def _make_bridge(doc):
+    di = _diode_di(doc)
+    di["part"]["dieConfiguration"] = "array"
+    di["part"]["internalConnection"] = "bridge"
+    di["electrical"]["numberOfElements"] = 4
+    return doc
+
+
+def test_bridge_rectifier_validates(sas_validator, diode_doc):
+    assert_valid(sas_validator, _make_bridge(diode_doc))
+
+
+def test_bridge_must_declare_array(sas_validator, diode_doc):
+    di = _diode_di(_make_bridge(diode_doc))
+    di["part"].pop("dieConfiguration")
+    di["electrical"].pop("numberOfElements")
+    assert_invalid(sas_validator, diode_doc)
+
+
+def test_bridge_count_is_four(sas_validator, diode_doc):
+    _diode_di(_make_bridge(diode_doc))["electrical"]["numberOfElements"] = 6
+    assert_invalid(sas_validator, diode_doc)
+
+
+def test_bridge_is_diode_only(sas_validator, mosfet_doc):
+    _mosfet_di(mosfet_doc)["part"]["internalConnection"] = "bridge"
+    assert_invalid(sas_validator, mosfet_doc)
