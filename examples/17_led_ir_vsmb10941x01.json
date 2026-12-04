@@ -56,6 +56,10 @@
                 ],
                 "thermal": {
                     "junctionTemperatureMax": 105,
+                    "operatingTemperature": {
+                        "minimum": -55,
+                        "maximum": 100
+                    },
                     "thermalResistanceJunctionAmbient": 450
                 }
             }

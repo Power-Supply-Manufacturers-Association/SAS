@@ -304,6 +304,9 @@ Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `
 | `thermalResistanceCaseSink` | number | No | K/W | R_th(c-s) -- case to heatsink |
 | `junctionTemperatureMax` | number | No | Celsius | Maximum operating junction temperature |
 | `junctionTemperatureMin` | number | No | Celsius | Minimum operating junction temperature |
+| `thermalResistanceJunctionSolderPoint` | number | No | K/W | R_th(j-s) -- junction to solder point (LED sheets print R_thJS) |
+| `operatingTemperature` | dimensionWithTolerance | No | Celsius | **Ambient** (free-air) operating range T_opr / T_amb, `minimum` / `maximum`. Not the junction range: an optocoupler printing T_opr -55..110 C and T_J max 125 C stores 110 here and 125 in `junctionTemperatureMax` |
+| `storageTemperature` | dimensionWithTolerance | No | Celsius | Non-operating storage range T_stg, `minimum` / `maximum` |
 | `fosterNetwork` | array (minItems 1) | No | -- | Foster RC ladder for transient thermal impedance, ordered from junction outward |
 
 #### fosterNetwork items
@@ -1165,9 +1168,9 @@ Decisions taken with the proposal's recommended options:
 - **Wavelengths in m** (940 nm is `9.4e-7`), strict SI.
 - **Multi-emitter parts** are one record with several `emitters[]`, not one record per channel.
 - **Angles in degrees** as printed (the PEAS RF-band decision; a documented exception like dB).
-- **Not stored (gap)**: junction-to-solder-point thermal resistance R_thJS and the ambient
-  operating-temperature range. The SAS `thermal` block (PEAS `datasheetInfoThermalSemiconductor`)
-  has no field for either; adding them is a PEAS change that was not approved.
+- **Thermal**: junction-to-solder-point thermal resistance R_thJS goes in
+  `thermal.thermalResistanceJunctionSolderPoint` and the ambient operating range in
+  `thermal.operatingTemperature` (PEAS `datasheetInfoThermalSemiconductor`, added 2026-12-05).
 
 ### ledPart
 

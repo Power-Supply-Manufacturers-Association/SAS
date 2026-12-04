@@ -89,7 +89,7 @@
                     }
                 },
                 "thermal": {
-                    "description": "SAS thermal block (PEAS datasheetInfoThermalSemiconductor). Junction-to-solder-point thermal resistance (R_thJS) and the ambient operating-temperature range have no field there yet; they are not stored (adding them is a PEAS change that has not been approved).",
+                    "description": "SAS thermal block (PEAS datasheetInfoThermalSemiconductor). Junction-to-solder-point thermal resistance R_thJS goes in thermalResistanceJunctionSolderPoint, the ambient operating range in operatingTemperature.",
                     "$ref": "./utils.json#/$defs/thermal"
                 },
                 "mechanical": {
