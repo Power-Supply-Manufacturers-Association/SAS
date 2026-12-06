@@ -694,6 +694,22 @@
                     "peakPulsePower"
                 ]
             },
+            "dependentSchemas": {
+                "reverseRecoveryTestConditions": {
+                    "anyOf": [
+                        {
+                            "required": [
+                                "reverseRecoveryCharge"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "reverseRecoveryTime"
+                            ]
+                        }
+                    ]
+                }
+            },
             "properties": {
                 "numberOfElements": {
                     "description": "Number of IDENTICAL diodes in the package that this one electrical block describes; every other value in the block is per diode, never a package total. For an ESD / TVS array one element is one protected line (I/O channel) as the datasheet counts it ('8 lines'), whatever its internal steering/clamp structure. Required when part.dieConfiguration is 'array' (then >= 3); a 'dual' may state it and it is then 2; a single diode omits it. Taken from the datasheet, never inferred from the pin count. A package whose diodes differ has no electrical block and no count field: it is described in datasheetInfo.dies[], whose length is the count.",
@@ -736,6 +752,10 @@
                 "reverseRecoveryCharge": {
                     "type": "number",
                     "description": "Q_rr in Coulombs"
+                },
+                "reverseRecoveryTestConditions": {
+                    "$ref": "./utils.json#/$defs/reverseRecoveryTestConditions",
+                    "description": "Test conditions of this diode's reverseRecoveryCharge (and reverseRecoveryTime where printed on the same row). Present only beside at least one of them."
                 },
                 "junctionCapacitance": {
                     "type": "number",

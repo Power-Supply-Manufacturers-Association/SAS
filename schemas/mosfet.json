@@ -240,6 +240,33 @@
             "description": "MOSFET electrical characteristics — every field is relevant to MOSFETs. This base requires the four figures every MOSFET datasheet prints for a single device; the package-level continuousDrainCurrent requirement is added by 'electrical' on top of it. A DIE inside a multi-die package uses this base directly, because a continuous drain current is a package rating and several vendors publish it only per package (TI SLPS666 prints one package operating current and one pulsed I_DM for both die) — requiring it per die would make the faithful record unwritable. Drain-current and dissipation ratings stated at an ambient temperature (board-mounted) live in ambientRatings, never in the case-referred continuousDrainCurrent / powerDissipation.",
             "type": "object",
             "additionalProperties": false,
+            "dependentRequired": {
+                "gatePlateauVoltageVds": [
+                    "gatePlateauVoltage"
+                ],
+                "gatePlateauVoltageId": [
+                    "gatePlateauVoltage"
+                ],
+                "internalGateResistanceFrequency": [
+                    "internalGateResistance"
+                ]
+            },
+            "dependentSchemas": {
+                "reverseRecoveryTestConditions": {
+                    "anyOf": [
+                        {
+                            "required": [
+                                "reverseRecoveryCharge"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "reverseRecoveryTime"
+                            ]
+                        }
+                    ]
+                }
+            },
             "properties": {
                 "drainSourceVoltage": {
                     "type": "number",
@@ -326,6 +353,27 @@
                     "type": "number",
                     "description": "Q_gd in Coulombs"
                 },
+                "gatePlateauVoltage": {
+                    "type": "number",
+                    "description": "Gate plateau (Miller plateau) voltage V_GS(pl) (also printed V_plateau, V_GP), typical, in V, signed as printed (negative for a P-channel part), at gatePlateauVoltageVds and gatePlateauVoltageId. Taken from the printed table row only; a value read off the V_GS-Q_g curve belongs in curves.gateCharge, never here."
+                },
+                "gatePlateauVoltageVds": {
+                    "type": "number",
+                    "description": "V_DS (or the test supply V_DD) at which gatePlateauVoltage is specified, in V. Absent = not printed."
+                },
+                "gatePlateauVoltageId": {
+                    "type": "number",
+                    "description": "I_D at which gatePlateauVoltage is specified, in A. Absent = not printed."
+                },
+                "internalGateResistance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Internal gate resistance R_G(int) (also printed R_G, R_g), in Ohm: typical in nominal, minimum and maximum as printed. The resistance of the device's own gate, never an external or recommended gate resistor."
+                },
+                "internalGateResistanceFrequency": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Measurement frequency of internalGateResistance, in Hz ('f = 1 MHz' is 1e6). Absent = not printed."
+                },
                 "outputCharge": {
                     "type": "number",
                     "description": "Q_oss in Coulombs"
@@ -361,6 +409,10 @@
                 "reverseRecoveryCharge": {
                     "type": "number",
                     "description": "Q_rr in Coulombs"
+                },
+                "reverseRecoveryTestConditions": {
+                    "$ref": "./utils.json#/$defs/reverseRecoveryTestConditions",
+                    "description": "Test conditions of the body diode's reverseRecoveryCharge (and reverseRecoveryTime where printed on the same row). Present only beside at least one of them."
                 },
                 "figureOfMerit": {
                     "type": "number",

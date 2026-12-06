@@ -183,6 +183,34 @@
                     }
                 }
             }
+        },
+        "reverseRecoveryTestConditions": {
+            "title": "reverseRecoveryTestConditions",
+            "description": "Test conditions printed with the reverse-recovery figures (t_rr, Q_rr) of a diode or of a MOSFET body diode. Q_rr grows with the forward current, the commutation slope and the junction temperature and depends on the reverse voltage, so a Q_rr without them cannot be scaled to another operating point. Where the datasheet prints t_rr and Q_rr under different conditions, these are the conditions of Q_rr. Each field is stated only where the datasheet prints it; absent = not printed, never inferred or defaulted.",
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+                "forwardCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Forward current conducted before commutation (I_F; for a MOSFET body diode I_SD or I_S), in A."
+                },
+                "currentSlope": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Magnitude of the commutation slope di_F/dt, in A/s (a datasheet '100 A/us' is 1e8)."
+                },
+                "reverseVoltage": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Reverse voltage the device recovers against (V_R; for a MOSFET body diode V_DS or the test bus voltage V_DD), in V."
+                },
+                "junctionTemperature": {
+                    "type": "number",
+                    "description": "Junction temperature of the test, in degC (a row printed at 'T_j = 25 C' is 25; a datasheet printing only an ambient or case temperature for the row states no junction temperature, and the field is absent)."
+                }
+            }
         }
     }
 }

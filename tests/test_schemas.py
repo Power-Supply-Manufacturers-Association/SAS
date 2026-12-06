@@ -1615,3 +1615,134 @@ def test_rectified_output_current_is_bridge_only(sas_validator, diode_doc):
 def test_rectifier_still_requires_forward_current(sas_validator, diode_doc):
     _diode_di(diode_doc)["electrical"].pop("forwardCurrent")
     assert_invalid(sas_validator, diode_doc)
+
+
+# ---------------------------------------------------------------------------
+# Reverse-recovery test conditions: reverseRecoveryTestConditions (Alf 2026-12-06 approval, S6)
+# utils.json#/$defs/reverseRecoveryTestConditions, referenced from mosfet electricalBase and
+# diode electrical; dependentSchemas: present only beside reverseRecoveryCharge or -Time.
+# The numbers below are synthetic test values, not datasheet data.
+# ---------------------------------------------------------------------------
+
+RR_ALL_FOUR = {
+    "forwardCurrent": 100.0,
+    "currentSlope": 1e8,
+    "reverseVoltage": 50.0,
+    "junctionTemperature": 25,
+}
+
+
+def _rr_mosfet(doc, conditions, *, drop=()):
+    el = _mosfet_di(doc)["electrical"]
+    el["reverseRecoveryTestConditions"] = conditions
+    for key in drop:
+        el.pop(key, None)
+    return doc
+
+
+def _rr_diode(doc, conditions, *, qrr=True, trr=False):
+    el = _diode_di(doc)["electrical"]
+    if qrr:
+        el["reverseRecoveryCharge"] = 2.0e-8
+    if trr:
+        el["reverseRecoveryTime"] = 3.5e-8
+    el["reverseRecoveryTestConditions"] = conditions
+    return doc
+
+
+def test_rr_conditions_on_mosfet_valid(sas_validator, mosfet_doc):
+    assert "reverseRecoveryCharge" in _mosfet_di(mosfet_doc)["electrical"]
+    assert_valid(sas_validator, _rr_mosfet(mosfet_doc, dict(RR_ALL_FOUR)))
+
+
+def test_rr_conditions_on_diode_valid(sas_validator, diode_doc):
+    conditions = {"forwardCurrent": 1.0, "currentSlope": 5e7, "reverseVoltage": 30.0}
+    assert_valid(sas_validator, _rr_diode(diode_doc, conditions))
+
+
+def test_rr_conditions_beside_trr_only_valid(sas_validator, diode_doc):
+    _rr_diode(diode_doc, {"forwardCurrent": 1.0}, qrr=False, trr=True)
+    assert_valid(sas_validator, diode_doc)
+
+
+def test_rr_conditions_on_a_die_valid(sas_validator, multi_die_doc):
+    el = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["electrical"]
+    el["reverseRecoveryCharge"] = 1.2e-8
+    el["reverseRecoveryTestConditions"] = {"forwardCurrent": 20.0, "currentSlope": 1e8}
+    assert_valid(sas_validator, multi_die_doc)
+
+
+def build_rr_negatives(mosfet_doc, diode_doc):
+    """Negative S6 cases as (rule, doc). The rule names the schema keyword that alone rejects the doc."""
+    return [
+        ("minProperties", _rr_mosfet(copy.deepcopy(mosfet_doc), {})),
+        ("minProperties", _rr_diode(copy.deepcopy(diode_doc), {})),
+        ("additionalProperties", _rr_mosfet(copy.deepcopy(mosfet_doc), {"forwardCurrent": 100.0, "diDt": 1e8})),
+        ("additionalProperties", _rr_diode(copy.deepcopy(diode_doc), {"forwardCurrent": 1.0, "diDt": 5e7})),
+        ("dependentSchemas", _rr_mosfet(copy.deepcopy(mosfet_doc), dict(RR_ALL_FOUR),
+                                        drop=("reverseRecoveryCharge", "reverseRecoveryTime"))),
+        ("dependentSchemas", _rr_diode(copy.deepcopy(diode_doc), {"forwardCurrent": 1.0}, qrr=False)),
+        ("exclusiveMinimum", _rr_mosfet(copy.deepcopy(mosfet_doc), {"currentSlope": -1e8})),
+    ]
+
+
+@pytest.mark.parametrize("index", range(7))
+def test_rr_conditions_negative_cases_rejected(sas_validator, mosfet_doc, diode_doc, index):
+    rule, doc = build_rr_negatives(mosfet_doc, diode_doc)[index]
+    errs = list(sas_validator.iter_errors(doc))
+    assert errs, f"expected the {rule} rule to reject case {index}"
+
+
+# ---------------------------------------------------------------------------
+# Gate plateau voltage and internal gate resistance (Alf 2026-12-06 approval, S7)
+# mosfet electricalBase; dependentRequired: a condition cannot exist without its value.
+# The numbers below are synthetic test values, not datasheet data.
+# ---------------------------------------------------------------------------
+
+GATE_FULL_SET = {
+    "gatePlateauVoltage": 4.6,
+    "gatePlateauVoltageVds": 50.0,
+    "gatePlateauVoltageId": 100.0,
+    "internalGateResistance": {"minimum": 0.6, "nominal": 1.3, "maximum": 2.0},
+    "internalGateResistanceFrequency": 1e6,
+}
+
+
+def _gate(doc, fields):
+    _mosfet_di(doc)["electrical"].update(copy.deepcopy(fields))
+    return doc
+
+
+def test_gate_plateau_and_rg_full_set_valid(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _gate(mosfet_doc, GATE_FULL_SET))
+
+
+def test_gate_plateau_p_channel_alone_valid(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _gate(mosfet_doc, {"gatePlateauVoltage": -2.9}))
+
+
+def test_internal_gate_resistance_nominal_only_valid(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _gate(mosfet_doc, {"internalGateResistance": {"nominal": 1.3}}))
+
+
+def build_gate_negatives(mosfet_doc):
+    """Negative S7 cases as (rule, doc)."""
+    def without(*drop):
+        fields = {k: v for k, v in GATE_FULL_SET.items() if k not in drop}
+        return _gate(copy.deepcopy(mosfet_doc), fields)
+    return [
+        ("dependentRequired", without("gatePlateauVoltage", "gatePlateauVoltageId")),   # Vds alone
+        ("dependentRequired", without("gatePlateauVoltage", "gatePlateauVoltageVds")),  # Id alone
+        ("dependentRequired", without("internalGateResistance")),                       # frequency alone
+        ("$ref dimensionWithTolerance", _gate(copy.deepcopy(mosfet_doc), {"internalGateResistance": 1.3})),
+        ("exclusiveMinimum", _gate(copy.deepcopy(mosfet_doc),
+                                   {"internalGateResistance": {"nominal": 1.3},
+                                    "internalGateResistanceFrequency": 0})),
+    ]
+
+
+@pytest.mark.parametrize("index", range(5))
+def test_gate_negative_cases_rejected(sas_validator, mosfet_doc, index):
+    rule, doc = build_gate_negatives(mosfet_doc)[index]
+    errs = list(sas_validator.iter_errors(doc))
+    assert errs, f"expected the {rule} rule to reject case {index}"

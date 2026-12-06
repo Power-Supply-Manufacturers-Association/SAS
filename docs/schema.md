@@ -39,6 +39,7 @@ optocoupler records
   - [thermal](#thermal)
   - [mechanical](#mechanical)
   - [spiceModel (device-body)](#spicemodel-device-body)
+  - [reverseRecoveryTestConditions](#reverserecoverytestconditions)
 - [MOSFET Sections](#mosfet-sections)
   - [mosfetElectrical](#mosfetelectrical)
   - [mosfetAmbientRating (T_A ratings)](#mosfetambientrating)
@@ -355,6 +356,25 @@ Referenced from each device file's top-level `spiceModel` property. Closed objec
 Nothing is fabricated: a bare card such as `.model Red D` yields `modelType: "D"` and an
 empty `parameters` object.
 
+### reverseRecoveryTestConditions
+
+`utils.json#/$defs/reverseRecoveryTestConditions` — the test conditions printed with the
+reverse-recovery figures (t_rr, Q_rr) of a diode or of a MOSFET body diode. Q_rr grows with the
+forward current, the commutation slope and the junction temperature and depends on the reverse
+voltage, so a Q_rr without them cannot be scaled to another operating point. Where the datasheet
+prints t_rr and Q_rr under different conditions, these are the conditions of Q_rr. Referenced
+from [mosfetElectrical](#mosfetelectrical) (and so per die) and
+[diodeElectrical](#diodeelectrical), legal there only beside `reverseRecoveryCharge` or
+`reverseRecoveryTime`. Closed object, `minProperties: 1`; every field optional and stated only
+where the datasheet prints it (absent = not printed, never inferred or defaulted).
+
+| Field | Type | Unit | Description |
+|-------|------|------|-------------|
+| `forwardCurrent` | number > 0 | A | Forward current conducted before commutation (I_F; for a MOSFET body diode I_SD or I_S) |
+| `currentSlope` | number > 0 | A/s | Magnitude of the commutation slope di_F/dt (a datasheet `100 A/us` is 1e8) |
+| `reverseVoltage` | number > 0 | V | Reverse voltage the device recovers against (V_R; for a MOSFET body diode V_DS or the test bus voltage V_DD) |
+| `junctionTemperature` | number | Celsius | Junction temperature of the test (`T_j = 25 C` is 25). A row printed only at an ambient or case temperature states no junction temperature, and the field is absent |
+
 ---
 
 ## MOSFET Sections
@@ -411,6 +431,11 @@ counts as case-referred.
 | `totalGateCharge` | number | **Yes** | C | Q_g -- total gate charge |
 | `gateSourceCharge` | number | No | C | Q_gs -- gate-source charge |
 | `gateDrainCharge` | number | No | C | Q_gd -- gate-drain (Miller) charge |
+| `gatePlateauVoltage` | number | No | V | V_GS(pl) -- gate (Miller) plateau voltage, typical, signed as printed (negative for P-channel), from the printed table row only (a value read off the V_GS-Q_g curve belongs in `curves.gateCharge`) |
+| `gatePlateauVoltageVds` | number | No | V | V_DS (or test supply V_DD) at which `gatePlateauVoltage` is specified. Requires `gatePlateauVoltage`. Absent = not printed |
+| `gatePlateauVoltageId` | number | No | A | I_D at which `gatePlateauVoltage` is specified. Requires `gatePlateauVoltage`. Absent = not printed |
+| `internalGateResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Ohm | R_G(int) -- the device's own gate resistance (typical in `nominal`, min/max as printed); never an external or recommended gate resistor. An object, never a bare number |
+| `internalGateResistanceFrequency` | number > 0 | No | Hz | Measurement frequency of `internalGateResistance` (`f = 1 MHz` is 1e6). Requires `internalGateResistance`. Absent = not printed |
 | `outputCharge` | number | No | C | Q_oss -- output charge |
 | `turnOnDelay` | number | No | s | t_d(on) -- turn-on delay time |
 | `riseTime` | number | No | s | t_r -- rise time |
@@ -420,7 +445,15 @@ counts as case-referred.
 | `bodyDiodeContinuousCurrent` | number | No | A | I_S -- body diode continuous current |
 | `reverseRecoveryTime` | number | No | s | t_rr -- body diode reverse recovery time |
 | `reverseRecoveryCharge` | number | No | C | Q_rr -- body diode reverse recovery charge |
+| `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | No | — | Test conditions of the body diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them |
 | `figureOfMerit` | number | No | Ohm*C | R_DS(on) x Q_g |
+
+**Conditions need their value.** `electricalBase` (so also each `dies[].electrical`) carries
+`dependentRequired`: `gatePlateauVoltageVds` and `gatePlateauVoltageId` require
+`gatePlateauVoltage`, and `internalGateResistanceFrequency` requires `internalGateResistance`.
+Its `dependentSchemas` makes `reverseRecoveryTestConditions` legal only beside
+`reverseRecoveryCharge` or `reverseRecoveryTime`. The reverse is not enforced: a value without
+its conditions stays valid and means the record does not state them.
 
 ### mosfetAmbientRating
 
@@ -582,6 +615,7 @@ enforced by conditionals in the diode `datasheetInfo` (next section).
 | `reverseLeakageCurrent` | number | A | I_R -- reverse leakage current |
 | `reverseRecoveryTime` | number | s | t_rr -- reverse recovery time |
 | `reverseRecoveryCharge` | number | C | Q_rr -- reverse recovery charge |
+| `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | — | Test conditions of this diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them (`dependentSchemas`) |
 | `junctionCapacitance` | number | F | C_j -- junction capacitance |
 | `junctionCapacitanceVr` | number | V | V_R at which C_j is measured |
 | `powerDissipation` | number | W | P_D max |
@@ -1425,7 +1459,7 @@ present (`anyOf`). Closed object.
 | `excludeMaximum` | boolean | No | True if the maximum is excluded from the range |
 | `unit` | string | No | Optional SI unit string; when absent the unit is implied by the field name |
 
-**Used in SAS for**: `gateThresholdVoltage` (MOSFET, IGBT), `breakdownVoltage` (diode),
+**Used in SAS for**: `gateThresholdVoltage` (MOSFET, IGBT), `internalGateResistance` (MOSFET), `breakdownVoltage` (diode),
 `dcCurrentGain` (BJT), all `mechanical` body dimensions, `operatingTemperature`
 (designRequirements), `predictedHours` (lifetime output).
 
