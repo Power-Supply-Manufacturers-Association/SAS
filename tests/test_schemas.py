@@ -1746,3 +1746,31 @@ def test_gate_negative_cases_rejected(sas_validator, mosfet_doc, index):
     rule, doc = build_gate_negatives(mosfet_doc)[index]
     errs = list(sas_validator.iter_errors(doc))
     assert errs, f"expected the {rule} rule to reject case {index}"
+
+
+# ---------------------------------------------------------------------------
+# Curve families (proposal 2026-12-07): a curve slot holds one curve or a list of
+# conditioned curves, e.g. V_F(I_F) at several Tj.
+# ---------------------------------------------------------------------------
+
+def test_diode_vf_family_example_valid(sas_validator):
+    # Vishay VS-3C12ET07S2L-M3, Figure 1: Tj = -55, 25, 125, 150, 175 C.
+    assert_valid(sas_validator, _load(EXAMPLES_DIR / "18_diode_vf_family_vs_3c12et07s2l_m3.json"))
+
+
+def test_single_curve_slots_stay_valid(sas_validator, mosfet_doc, diode_doc):
+    assert_valid(sas_validator, mosfet_doc)
+    assert_valid(sas_validator, diode_doc)
+
+
+def test_every_sas_curve_slot_takes_a_family(schemas):
+    for f in ("diode.json", "mosfet.json", "igbt.json", "module.json"):
+        slots = schemas[f"https://psma.com/sas/{f}"]["$defs"]["curves"]["properties"]
+        for name, slot in slots.items():
+            assert slot["$ref"] == "https://psma.com/peas/utils.json#/$defs/curveOrFamily", (f, name)
+
+
+def test_vf_family_member_without_conditions_rejected(sas_validator):
+    doc = _load(EXAMPLES_DIR / "18_diode_vf_family_vs_3c12et07s2l_m3.json")
+    del doc["diode"]["manufacturerInfo"]["datasheetInfo"]["curves"]["forwardVoltageVsCurrent"][0]["conditions"]
+    assert_invalid(sas_validator, doc)

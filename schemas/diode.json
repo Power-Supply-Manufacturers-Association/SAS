@@ -883,27 +883,27 @@
             "additionalProperties": false,
             "properties": {
                 "forwardVoltageVsCurrent": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_F vs I_F"
                 },
                 "forwardVoltageVsTj": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_F vs Tj"
                 },
                 "reverseCurrentVsVoltage": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "I_R vs V_R"
                 },
                 "capacitanceVsVoltage": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "C_j vs V_R"
                 },
                 "thermalImpedance": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Z_th(j-c) vs pulse width"
                 },
                 "soa": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Safe Operating Area"
                 }
             }

@@ -660,39 +660,39 @@
             "additionalProperties": false,
             "properties": {
                 "rdsOnVsTj": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "R_DS(on) vs Tj"
                 },
                 "rdsOnVsId": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "R_DS(on) vs I_D"
                 },
                 "cissVsVds": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "C_iss vs V_DS"
                 },
                 "cossVsVds": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "C_oss vs V_DS"
                 },
                 "crssVsVds": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "C_rss vs V_DS"
                 },
                 "gateCharge": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_GS vs Q_g"
                 },
                 "bodyDiodeVf": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_SD vs I_SD"
                 },
                 "soa": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Safe Operating Area"
                 },
                 "thermalImpedance": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Z_th(j-c) vs pulse width"
                 }
             }

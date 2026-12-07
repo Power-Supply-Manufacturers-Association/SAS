@@ -355,31 +355,31 @@
             "additionalProperties": false,
             "properties": {
                 "rdsOnVsTj": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "R_DS(on) vs Tj (FET-die modules)"
                 },
                 "vceVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_CE(sat) vs I_C (IGBT-die modules)"
                 },
                 "eonVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "E_on vs switched current"
                 },
                 "eoffVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "E_off vs switched current"
                 },
                 "diodeVf": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Co-pack / body diode forward characteristic V_F vs I_F"
                 },
                 "thermalImpedance": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Z_th(j-c) vs pulse width, per switch"
                 },
                 "soa": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Safe Operating Area, per switch"
                 }
             }

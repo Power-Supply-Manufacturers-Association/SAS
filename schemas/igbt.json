@@ -267,23 +267,23 @@
             "additionalProperties": false,
             "properties": {
                 "vceVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "V_CE(sat) vs I_C"
                 },
                 "eonVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "E_on vs I_C"
                 },
                 "eoffVsIc": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "E_off vs I_C"
                 },
                 "thermalImpedance": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Z_th(j-c) vs pulse width"
                 },
                 "soa": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/curve",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Safe Operating Area"
                 }
             }

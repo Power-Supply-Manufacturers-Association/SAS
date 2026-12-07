@@ -92,6 +92,7 @@ optocoupler records
 - [PEAS Utility Types](#peas-utility-types)
   - [dimensionWithTolerance](#dimensionwithtolerance)
   - [curve](#curve)
+  - [Curve families](#curve-families)
 - [Provenance (data-source trail)](#provenance-data-source-trail)
 - [Enum Reference](#enum-reference)
 
@@ -577,8 +578,10 @@ SPICE model parameters for MOSFET simulation. Closed; no required fields.
 
 ### mosfetCurves
 
-Characteristic curves digitized from MOSFET datasheets. All fields are PEAS
-[curve](#curve) objects, all optional.
+Characteristic curves digitized from MOSFET datasheets. Every field is a curve slot,
+all optional: one PEAS [curve](#curve), or a [curve family](#curve-families) when the
+sheet plots the characteristic at several conditions (e.g. `rdsOnVsId` at several V_GS,
+`bodyDiodeVf` at several Tj).
 
 | Field | X-axis | Y-axis | Description |
 |-------|--------|--------|-------------|
@@ -703,7 +706,8 @@ SPICE model parameters for diode simulation. Closed; no required fields.
 
 ### diodeCurves
 
-All fields are PEAS [curve](#curve) objects, all optional.
+All fields are curve slots, all optional: one PEAS [curve](#curve) or a
+[curve family](#curve-families).
 
 | Field | X-axis | Y-axis | Description |
 |-------|--------|--------|-------------|
@@ -753,7 +757,8 @@ Closed; no required fields.
 
 ### igbtCurves
 
-All fields are PEAS [curve](#curve) objects, all optional.
+All fields are curve slots, all optional: one PEAS [curve](#curve) or a
+[curve family](#curve-families).
 
 | Field | X-axis | Y-axis | Description |
 |-------|--------|--------|-------------|
@@ -1331,7 +1336,8 @@ plus `case`), with one extra field:
 
 ### moduleCurves
 
-All fields are PEAS [curve](#curve) objects, all optional, per switch position.
+All fields are curve slots, all optional, per switch position: one PEAS
+[curve](#curve) or a [curve family](#curve-families).
 
 | Field | X-axis | Y-axis | Description |
 |-------|--------|--------|-------------|
@@ -1482,6 +1488,40 @@ object; all fields optional.
 | `yLabel` | string | Human-readable Y-axis label including unit |
 | `yData` | array of number | Y-axis values (same length as `xData`; `(xData[i], yData[i])` is one point) |
 | `conditions` | object (name → number or string) | Operating conditions under which the curve was measured |
+
+### Curve families
+
+Every slot under `curves` (MOSFET, diode, IGBT, module) is a PEAS `curveOrFamily`: either
+one `curve` object as above, or a **curve family**, an array of two or more curves of the
+same characteristic, one per condition set the sheet plots. The two forms differ by JSON
+type (object vs array), so a record is read without guessing.
+
+- Each member is a PEAS `conditionedCurve`: a `curve` whose `conditions` is required and
+  non-empty.
+- The members of one family differ in the value of at least one condition (checked by the
+  ingest gate; JSON Schema cannot compare members). Identical members are rejected
+  (`uniqueItems`).
+- A characteristic plotted at one condition set stays a single `curve`; a one-member
+  family is rejected (`minItems: 2`), so each record has one spelling.
+- Junction temperature is stated as `temperature` (degC), as on the existing single
+  curves.
+
+Example: Vishay VS-3C12ET07S2L-M3, Figure 1 "Typical Forward Voltage" (five Tj curves,
+points trimmed here; full record in
+[`examples/18_diode_vf_family_vs_3c12et07s2l_m3.json`](../examples/18_diode_vf_family_vs_3c12et07s2l_m3.json)):
+
+```json
+"curves": {
+    "forwardVoltageVsCurrent": [
+        {"xLabel": "Forward current [A]", "xData": [1.093, 10.46, 100.1],
+         "yLabel": "Forward voltage [V]", "yData": [1.046, 1.319, 3.545],
+         "conditions": {"temperature": 25.0}},
+        {"xLabel": "Forward current [A]", "xData": [1.093, 10.46, 100.1],
+         "yLabel": "Forward voltage [V]", "yData": [0.8308, 1.452, 7.812],
+         "conditions": {"temperature": 175.0}}
+    ]
+}
+```
 
 ---
 
