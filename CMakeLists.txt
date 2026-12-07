@@ -16,48 +16,52 @@ FetchContent_MakeAvailable(json)
 find_program(QUICKTYPE quicktype REQUIRED)
 set(SAS_HPP "${CMAKE_CURRENT_BINARY_DIR}/SAS.hpp")
 set(PEAS_SCHEMAS "${CMAKE_CURRENT_SOURCE_DIR}/../PEAS/schemas")
+# Every schema quicktype reads: SAS.json is the top-level source, the rest are fed with -S. The same
+# list is the custom command's DEPENDS, so editing any one of them regenerates SAS.hpp (a file quicktype
+# reads but DEPENDS omits leaves the header stale). It is the full transitive $ref closure of SAS.json.
+set(SAS_QT_TOP_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/schemas/SAS.json")
+set(SAS_QT_EXTRA_SCHEMAS
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/mosfet.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/diode.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/igbt.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/bjt.json"
+    # thyristor/jfet/optocoupler are also referenced by designRequirements.json (the
+    # thyristorType/channel/outputType anchors -> <kind>.json#/$defs/subType); sourced for the
+    # same Windows $id-resolution reason as module.json below.
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/thyristor.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/jfet.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/optocoupler.json"
+    # led.json: designRequirements.json anchors its LED emission on led.json#/$defs/emission.
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/led.json"
+    # module.json is referenced by designRequirements.json (allowedSwitchTechnologies ->
+    # module.json#/$defs/switchTechnology); feed it as a source so Windows quicktype resolves
+    # the ref by $id (it fails to fetch the relative file $ref on Windows, unlike Linux).
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/module.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/inputs.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/inputs/designRequirements.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/outputs.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/utils.json"
+    "${PEAS_SCHEMAS}/utils.json"
+    "${PEAS_SCHEMAS}/inputs/twoTerminalOperatingPoint.json"
+    "${PEAS_SCHEMAS}/inputs/multiPortOperatingPoint.json"
+    "${PEAS_SCHEMAS}/inputs/operatingConditions.json"
+    "${PEAS_SCHEMAS}/inputs/operatingPointExcitation.json"
+    "${PEAS_SCHEMAS}/outputs/outputBase.json"
+    "${PEAS_SCHEMAS}/outputs/measurementCondition.json"
+    "${PEAS_SCHEMAS}/outputs/insulationCoordination.json")
+set(SAS_QT_SOURCE_ARGS "")
+foreach(schema IN LISTS SAS_QT_EXTRA_SCHEMAS)
+    list(APPEND SAS_QT_SOURCE_ARGS -S "${schema}")
+endforeach()
 add_custom_command(
     OUTPUT "${SAS_HPP}"
     COMMAND "${QUICKTYPE}" -l c++ -s schema
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/SAS.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/mosfet.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/diode.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/igbt.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/bjt.json"
-            # thyristor/jfet/optocoupler are also referenced by designRequirements.json (the
-            # thyristorType/channel/outputType anchors -> <kind>.json#/$defs/subType); sourced for the
-            # same Windows $id-resolution reason as module.json below.
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/thyristor.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/jfet.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/optocoupler.json"
-            # led.json: designRequirements.json anchors its LED emission on led.json#/$defs/emission.
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/led.json"
-            # module.json is referenced by designRequirements.json (allowedSwitchTechnologies ->
-            # module.json#/$defs/switchTechnology); feed it as a source so Windows quicktype resolves
-            # the ref by $id (it fails to fetch the relative file $ref on Windows, unlike Linux).
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/module.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/inputs.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/inputs/designRequirements.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/outputs.json"
-            -S "${CMAKE_CURRENT_SOURCE_DIR}/schemas/utils.json"
-            -S "${PEAS_SCHEMAS}/utils.json"
-            -S "${PEAS_SCHEMAS}/inputs/twoTerminalOperatingPoint.json"
-            -S "${PEAS_SCHEMAS}/inputs/multiPortOperatingPoint.json"
-            -S "${PEAS_SCHEMAS}/inputs/operatingConditions.json"
-            -S "${PEAS_SCHEMAS}/inputs/operatingPointExcitation.json"
-            -S "${PEAS_SCHEMAS}/outputs/outputBase.json"
-            -S "${PEAS_SCHEMAS}/outputs/measurementCondition.json"
-            -S "${PEAS_SCHEMAS}/outputs/insulationCoordination.json"
+            "${SAS_QT_TOP_SCHEMA}"
+            ${SAS_QT_SOURCE_ARGS}
             -o "${SAS_HPP}"
             --namespace SAS --source-style single-source --type-style pascal-case
             --member-style underscore-case --enumerator-style upper-underscore-case --no-boost
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/schemas/SAS.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/mosfet.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/diode.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/thyristor.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/jfet.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/optocoupler.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/schemas/led.json"
+    DEPENDS "${SAS_QT_TOP_SCHEMA}" ${SAS_QT_EXTRA_SCHEMAS}
     COMMENT "Generating SAS.hpp via quicktype"
     VERBATIM)
 add_custom_target(sas_generated_header DEPENDS "${SAS_HPP}")
