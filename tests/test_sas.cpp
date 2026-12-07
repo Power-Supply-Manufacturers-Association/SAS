@@ -5,6 +5,9 @@
 #include "CiasCircuitConverter.hpp"
 #include <nlohmann/json.hpp>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <tuple>
 #include <functional>
 #include <iostream>
 #include <optional>
@@ -16,6 +19,10 @@ using PEAS::Fidelity;
 
 #include <catch2/catch_test_macros.hpp>
 #define CHECK_MSG(cond, ...) do { INFO(__VA_ARGS__); CHECK(cond); } while (0)
+
+// Every lowering states its request (decisions of 2026-12-08, no default). The tests written before the request
+// existed describe the SPICE diode card lowering (Kirchhoff's) at 25 degC (D19's v1 temperature); they state it here.
+static const SAS::SasLoweringRequest kCard = SAS::SasLoweringRequest::spice_diode_card(25.0);
 
 // ABT #3021 (WP0 A part 2) helper. Non-aborting: the reason enum of the SasConversionError the call throws, or an
 // empty optional when it does not throw one (that fails the CHECK it feeds, and the test case goes on), so every
@@ -71,13 +78,13 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     // ABT #3021 (Alf 2026-12-07, "assertions follow the new rule"; fixture unchanged): a DATASHEET MOSFET needs
     // its curves.cossVsVds (proposal §6.6, D9). This document states none, so it is refused, with and without
     // stored model params. Was: lowered, Ron 0.07 / Vth 3.0 (3 ports), Vth 3.5 from modelParams.vto.
-    CHECK(refusal([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::CossCurveMissing);
-    CHECK(refusal([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET, true)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET, true), kCard); })
           == SAS::SasErrorReason::CossCurveMissing);
 
     // ideal mosfet -> the ideal switch (the atom is the requirements seed; CIAS realizes it as MKF SW1)
-    json mleafIdeal = SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json mleafIdeal = SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     CHECK_MSG(emits(mleafIdeal, "SW(Vt=2.5 Vh=0.5 Ron=0.01 Roff=1e6)"),
               "mosfet ideal: Ron = 10m, Vt = 2.5 (= MKF SW1)");
 
@@ -89,15 +96,15 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     })");
     // ABT #3021 (D11): a DATASHEET diode needs its V_F(I_F) curve; one Vf point cannot give Rd. Was: lowered,
     // 2 ports, Vf 1.5 from electrical.
-    CHECK(refusal([&] { SAS::sas_to_cias(diodeDoc, Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(diodeDoc, Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::DiodeCurveMissing);
 
-    json dleafIdeal = SAS::sas_to_cias(diodeDoc, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json dleafIdeal = SAS::sas_to_cias(diodeDoc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     CHECK_MSG(emits(dleafIdeal, "D(IS=1e-14 N=1 RS=1e-6)"), "diode ideal: IS=1e-14 (= MKF DIDEAL)");
 
     // --- MKF_MODEL throws ---
     bool threw = false;
-    try { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::MKF_MODEL)); }
+    try { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::MKF_MODEL), kCard); }
     catch (const std::exception&) { threw = true; }
     CHECK_MSG(threw, "MKF_MODEL origin throws for SAS");
 }
@@ -111,7 +118,7 @@ TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real 
         "inputs": { "designRequirements": { "deviceType": "diode", "ratedReverseVoltage": 600,
             "junctionCapacitance": 1e-10, "junctionCapacitanceVr": 10 } }
     })");
-    json ideal = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json ideal = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     const json& atom = ideal.at("components").at(0).at("data");
     CHECK(emits(ideal, "D(IS=1e-14 N=1 RS=1e-6 CJO="));
     CHECK_FALSE(atom.at("semiconductor").at("diode").contains("manufacturerInfo"));
@@ -123,7 +130,7 @@ TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real 
     // the ideal model has no junction capacitance.
     seed["inputs"]["designRequirements"].erase("junctionCapacitance");
     seed["inputs"]["designRequirements"].erase("junctionCapacitanceVr");
-    const json noCj = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    const json noCj = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     CHECK(noCj.at("components").at(0).at("data").at("inputs") == seed.at("inputs"));
     CHECK(emits(noCj, "D(IS=1e-14 N=1 RS=1e-6)"));
 
@@ -138,7 +145,7 @@ TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real 
     // ABT #3021 (D11): this real part states one Vf point and no V_F(I_F) curve, so it is refused at DATASHEET.
     // Was: lowered, atom without inputs. The "real atom does not carry the requirement" premise is checked on
     // MUR460 (a real part with a curve) in "SAS DATASHEET diode MUR460 ...".
-    CHECK(refusal([&] { SAS::sas_to_cias(real, Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(real, Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::DiodeCurveMissing);
 }
 
@@ -154,9 +161,9 @@ TEST_CASE("SAS real MOSFET -> multi-atom (switch + Coss + body diode)", "[sas][r
     // ABT #3021 (§6.6, D9): the single-point outputCapacitance is not a Coss model; without curves.cossVsVds the
     // part is refused at DATASHEET. Was: lowered to Q + Coss (linear 190 pF) + Dbody (0.9 V). The multi-atom
     // premise is checked on IPP65R045C7 in "SAS DATASHEET MOSFET IPP65R045C7 ...".
-    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::CossCurveMissing);
-    CHECK_MSG(SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS)).at("components").size() == 1,
+    CHECK_MSG(SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard).at("components").size() == 1,
               "ideal MOSFET = single switch atom");
 }
 
@@ -169,12 +176,12 @@ TEST_CASE("SAS real MOSFET without package-level electrical is refused, not gues
     })");
     bool threw = false;
     std::string what;
-    try { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET)); }
+    try { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard); }
     catch (const std::exception& e) { threw = true; what = e.what(); }
     CHECK_MSG(threw, "real MOSFET without electrical throws");
     CHECK_MSG(what.find("no package-level electrical") != std::string::npos, "the message names the gap: " << what);
     // ideal fidelity never reads the datasheet, so it still converts
-    json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     CHECK_MSG(emits(ideal, "Ron=0.01"), "ideal fidelity unaffected");
 }
 
@@ -197,7 +204,7 @@ TEST_CASE("SAS BJT, per-die or without h_FE, throws a typed error", "[sas][bjt]"
             "electrical": { "collectorEmitterVoltage": 40, "collectorCurrent": 0.2 } } } } }
     })");
     auto reason = [](const json& doc, Fidelity::Origin origin) {
-        try { SAS::sas_to_cias(doc, Fidelity(origin)); }
+        try { SAS::sas_to_cias(doc, Fidelity(origin), kCard); }
         catch (const SAS::SasConversionError& e) { return e.reason(); }
         FAIL("expected SAS::SasConversionError");
         return SAS::SasErrorReason::UnknownPin;
@@ -262,7 +269,7 @@ using namespace abt2705;
 
 TEST_CASE("SAS BJT CMPT3904 (Central) -> transistor leaf carrying polarity and h_FE", "[sas][bjt][abt2705]") {
     json doc = json::parse(kCMPT3904);
-    json leaf = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "Q3");
+    json leaf = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "Q3");
     CHECK(port_names(leaf) == std::vector<std::string>{"collector", "base", "emitter"});
     REQUIRE(leaf.at("components").size() == 1);
     const json& bjt = atom_of(leaf, "Q").at("semiconductor").at("bjt");
@@ -277,7 +284,7 @@ TEST_CASE("SAS BJT CMPT3904 (Central) -> transistor leaf carrying polarity and h
 
 TEST_CASE("SAS BJT BU406G (onsemi) without h_FE throws MissingField naming dcCurrentGain", "[sas][bjt][abt2705]") {
     json doc = json::parse(kBU406G);
-    auto e = expect_sas_error([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e = expect_sas_error([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(e.reason() == SAS::SasErrorReason::MissingField);
     CHECK(has_field(e, "electrical.dcCurrentGain"));
     CHECK(e.fields().size() == 1);
@@ -286,18 +293,18 @@ TEST_CASE("SAS BJT BU406G (onsemi) without h_FE throws MissingField naming dcCur
 TEST_CASE("SAS BJT seed: polarity + minimumDcCurrentGain define it, either missing throws", "[sas][bjt][abt2705]") {
     json seed = json::parse(R"({ "semiconductor": { "bjt": {} },
         "inputs": { "designRequirements": { "deviceType": "bjt", "polarity": "pnp", "minimumDcCurrentGain": 80 } } })");
-    json leaf = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json leaf = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     const json& atom = atom_of(leaf, "Q");
     CHECK(atom.at("semiconductor").at("bjt").empty());
     CHECK(atom.at("inputs").at("designRequirements").at("polarity") == "pnp");
     CHECK(atom.at("inputs").at("designRequirements").at("minimumDcCurrentGain") == 80);
 
     json noPol = seed; noPol["inputs"]["designRequirements"].erase("polarity");
-    auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noPol, Fidelity(Fidelity::Origin::REQUIREMENTS)); });
+    auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noPol, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard); });
     CHECK(e1.reason() == SAS::SasErrorReason::MissingField);
     CHECK(has_field(e1, "designRequirements.polarity"));
     json noGain = seed; noGain["inputs"]["designRequirements"].erase("minimumDcCurrentGain");
-    auto e2 = expect_sas_error([&] { SAS::sas_to_cias(noGain, Fidelity(Fidelity::Origin::REQUIREMENTS)); });
+    auto e2 = expect_sas_error([&] { SAS::sas_to_cias(noGain, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard); });
     CHECK(has_field(e2, "designRequirements.minimumDcCurrentGain"));
 }
 
@@ -305,10 +312,10 @@ TEST_CASE("SAS commonCathode dual VS-30CPQ060 -> two diode atoms on anode1/anode
     json doc = json::parse(kVS30CPQ060);
     // ABT #3021 (D11): the record states one Vf point (0.56 V at 15 A) and no V_F(I_F) curve, so it is refused
     // at DATASHEET. Was: lowered, ports anode1/anode2/cathode, D1/D2 with Vf 0.56 V at 15 A, common cathode.
-    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "D6"); })
+    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "D6"); })
           == SAS::SasErrorReason::DiodeCurveMissing);
     // ideal fidelity keeps the package wiring, idealises the values
-    json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
     CHECK(ideal.at("components").size() == 2);
     CHECK_FALSE(atom_of(ideal, "D1").at("semiconductor").at("diode").contains("manufacturerInfo"));
     CHECK(emits(ideal, "D(IS=1e-14 N=1 RS=1e-6)"));
@@ -338,7 +345,7 @@ TEST_CASE("SAS series dual BAT54S (Nexperia) -> anode/common/cathode; pin number
     json doc = json::parse(kBAT54S);
     // ABT #3021 (D11): one Vf point (0.8 V at 0.1 A), no V_F(I_F) curve: refused at DATASHEET. Was: lowered,
     // ports anode/common/cathode in series, D2 carrying C_j 10 pF.
-    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "D11"); })
+    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "D11"); })
           == SAS::SasErrorReason::DiodeCurveMissing);
     // The PMP10035 control brick wires D11 by package pins '1', '2', '3'; this record has no pinout.
     for (const char* p : {"1", "2", "3"}) {
@@ -351,9 +358,9 @@ TEST_CASE("SAS series dual BAT54S (Nexperia) -> anode/common/cathode; pin number
 TEST_CASE("SAS commonAnode BAT54A and independent VS-UFB130FA20 duals", "[sas][diode][dual][abt2705]") {
     // ABT #3021 (D11): neither record states a V_F(I_F) curve, so both are refused at DATASHEET. Was: lowered,
     // BAT54A ports anode/cathode1/cathode2 (common anode), VS-UFB130FA20 ports anode1/cathode1/anode2/cathode2.
-    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kBAT54A), Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kBAT54A), Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::DiodeCurveMissing);
-    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kUFB130FA20), Fidelity(Fidelity::Origin::DATASHEET)); })
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kUFB130FA20), Fidelity(Fidelity::Origin::DATASHEET), kCard); })
           == SAS::SasErrorReason::DiodeCurveMissing);
 }
 
@@ -369,11 +376,11 @@ TEST_CASE("SAS bridge GBU4K -> four diodes on ac1/ac2/dcPlus/dcMinus", "[sas][di
     // ABT #3021 (D11): one Vf point (1.0 V at 4 A), no V_F(I_F) curve: refused at DATASHEET. Was: lowered, ports
     // ac1/ac2/dcPlus/dcMinus, four diodes with Vf 1.0 V. The bridge wiring is checked on GBU8K (a real bridge
     // with a curve) in "SAS DATASHEET bridge GBU8K ...".
-    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "D1"); })
+    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "D1"); })
           == SAS::SasErrorReason::DiodeCurveMissing);
     // a bridge whose count disagrees is refused
     json bad = doc; bad["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["numberOfElements"] = 3;
-    auto e = expect_sas_error([&] { SAS::sas_to_cias(bad, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e = expect_sas_error([&] { SAS::sas_to_cias(bad, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(e.reason() == SAS::SasErrorReason::UnsupportedConfiguration);
     // package pin numbers of a bridge cannot be mapped from pin functions
     auto p = expect_sas_error([&] { SAS::leaf_port_for_pin(doc, "1"); });
@@ -382,7 +389,7 @@ TEST_CASE("SAS bridge GBU4K -> four diodes on ac1/ac2/dcPlus/dcMinus", "[sas][di
 
 TEST_CASE("SAS optocoupler VO617A-3 -> LED + CTR-controlled collector current", "[sas][optocoupler][abt2705]") {
     json doc = json::parse(kVO617A3);
-    json leaf = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "U3");
+    json leaf = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "U3");
     CHECK(port_names(leaf) == std::vector<std::string>{"anode", "cathode", "collector", "emitter"});
     const json& led = atom_of(leaf, "LED").at("semiconductor").at("diode").at("manufacturerInfo")
                           .at("datasheetInfo").at("electrical");
@@ -409,7 +416,7 @@ TEST_CASE("SAS optocoupler without the fields its model needs throws MissingFiel
     auto& el = noCtr["semiconductor"]["optocoupler"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
     el.erase("currentTransferRatio");
     el.erase("saturationVoltageCollectorCurrent");
-    auto e = expect_sas_error([&] { SAS::sas_to_cias(noCtr, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e = expect_sas_error([&] { SAS::sas_to_cias(noCtr, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(e.reason() == SAS::SasErrorReason::MissingField);
     CHECK(has_field(e, "electrical.currentTransferRatio"));
     CHECK(has_field(e, "electrical.saturationVoltageCollectorCurrent"));
@@ -417,7 +424,7 @@ TEST_CASE("SAS optocoupler without the fields its model needs throws MissingFiel
     // the PMP10035 seed (no part bound) has no ideal realization
     json seed = json::parse(R"({ "semiconductor": { "optocoupler": {} },
         "inputs": { "designRequirements": { "deviceType": "optocoupler" } } })");
-    auto s = expect_sas_error([&] { SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS)); });
+    auto s = expect_sas_error([&] { SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard); });
     CHECK(s.reason() == SAS::SasErrorReason::MissingField);
 }
 
@@ -457,10 +464,10 @@ TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.0 },
                 "totalGateCharge": 1.5e-7 } } } } }
     })");
-    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::MKF_MODEL)); })) == R::OriginNotSupported);
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::MKF_MODEL), kCard); })) == R::OriginNotSupported);
 
     const json notSemi = json::parse(R"({ "capacitor": {} })");
-    auto e1 = catch_error([&] { SAS::sas_to_cias(notSemi, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e1 = catch_error([&] { SAS::sas_to_cias(notSemi, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(reason_of(e1) == R::MissingField);
     CHECK(fields_of(e1) == std::vector<std::string>{"semiconductor"});
     auto e2 = catch_error([&] { SAS::leaf_ports(notSemi); });
@@ -468,13 +475,13 @@ TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][
     CHECK(fields_of(e2) == std::vector<std::string>{"semiconductor"});
 
     const json mosfetSeed = json::parse(R"({ "semiconductor": { "mosfet": {} } })");
-    auto e3 = catch_error([&] { SAS::sas_to_cias(mosfetSeed, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e3 = catch_error([&] { SAS::sas_to_cias(mosfetSeed, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(reason_of(e3) == R::MissingField);
     CHECK(fields_of(e3) == std::vector<std::string>{"manufacturerInfo.datasheetInfo"});
 
     json mosfetPerDie = mosfetDoc;
     mosfetPerDie["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"].erase("electrical");
-    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetPerDie, Fidelity(Fidelity::Origin::DATASHEET)); })) == R::PerDieElectricalNotLowerable);
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetPerDie, Fidelity(Fidelity::Origin::DATASHEET), kCard); })) == R::PerDieElectricalNotLowerable);
 
     const json diodeDoc = json::parse(R"({
         "semiconductor": { "diode": { "manufacturerInfo": { "name": "Wolfspeed", "datasheetInfo": {
@@ -482,17 +489,17 @@ TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][
             "electrical": { "reverseVoltage": 650, "forwardVoltage": 1.5, "forwardCurrent": 10 } } } } }
     })");
     const json diodeSeed = json::parse(R"({ "semiconductor": { "diode": {} } })");
-    auto e4 = catch_error([&] { SAS::sas_to_cias(diodeSeed, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e4 = catch_error([&] { SAS::sas_to_cias(diodeSeed, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(reason_of(e4) == R::MissingField);
     CHECK(fields_of(e4) == std::vector<std::string>{"manufacturerInfo.datasheetInfo"});
 
     json diodePerDie = diodeDoc;
     diodePerDie["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"].erase("electrical");
-    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(diodePerDie, Fidelity(Fidelity::Origin::DATASHEET)); })) == R::PerDieElectricalNotLowerable);
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(diodePerDie, Fidelity(Fidelity::Origin::DATASHEET), kCard); })) == R::PerDieElectricalNotLowerable);
 
     json noVf = diodeDoc;
     noVf["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"].erase("forwardVoltage");
-    auto e5 = catch_error([&] { SAS::sas_to_cias(noVf, Fidelity(Fidelity::Origin::DATASHEET)); });
+    auto e5 = catch_error([&] { SAS::sas_to_cias(noVf, Fidelity(Fidelity::Origin::DATASHEET), kCard); });
     CHECK(reason_of(e5) == R::MissingField);
     CHECK(fields_of(e5) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"});
 }
@@ -524,7 +531,7 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
     };
     for (const auto& [label, doc] : docs) {
         INFO(label);
-        const json leaf = SAS::sas_to_cias(doc, ideal, "U1");
+        const json leaf = SAS::sas_to_cias(doc, ideal, kCard, "U1");
         const auto problems = CIAS::validate_cias_structure(CIAS::CiasCircuit::from_json(leaf));
         std::string why;
         for (const auto& p : problems) why += p + "; ";
@@ -547,11 +554,11 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
     // Inputs without a usable designRequirements are refused with the field named, not patched.
     using R = SAS::SasErrorReason;
     const json noDr = json::parse(R"({"semiconductor":{"mosfet":{}},"inputs":{}})");
-    auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noDr, ideal); });
+    auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noDr, ideal, kCard); });
     CHECK(e1.reason() == R::MissingField);
     CHECK(e1.fields() == std::vector<std::string>{"inputs.designRequirements"});
     const json noType = json::parse(R"({"semiconductor":{"diode":{}},"inputs":{"designRequirements":{}}})");
-    auto e2 = expect_sas_error([&] { SAS::sas_to_cias(noType, ideal); });
+    auto e2 = expect_sas_error([&] { SAS::sas_to_cias(noType, ideal, kCard); });
     CHECK(e2.reason() == R::MissingField);
     CHECK(e2.fields() == std::vector<std::string>{"inputs.designRequirements.deviceType"});
 }
@@ -570,21 +577,23 @@ namespace wp0a2 {
 // PDF page 10, Diagram 11 "Forward characteristics of reverse diode", IF = f(VSD), parameter Tj. Digitised from
 // the PDF's own vector paths (not by eye): x calibrated on the tick labels 0.0 V at 80.85 pt, 144.1 pt/V; y log,
 // 0.1 A at 715.41 pt, 74.597 pt/decade. 31 points; the curve gives 0.892 V at 25.5 A, the datasheet table states
-// V_SD 0.9 V typ at IF = 24.9 A. x = V_SD [V], y = I_SD [A] (SAS docs/schema.md, bodyDiodeVf).
+// V_SD 0.9 V typ at IF = 24.9 A. Stated in the test input as x = I_SD [A], y = V_SD [V] (SAS docs/schema.md,
+// bodyDiodeVf, as fixed on SAS main 3b7fba8; the digitised data are unchanged, only the axis convention).
+// Alf 2026-12-08: the x/y swap of this test input is approved (was x = V_SD, y = I_SD).
 const std::vector<double> kBd25V = {0.6189, 0.6199, 0.6259, 0.6389, 0.6539, 0.6689, 0.6839, 0.6978, 0.7108, 0.7248,
     0.7378, 0.7508, 0.7658, 0.7798, 0.7958, 0.8118, 0.8298, 0.8488, 0.8698, 0.8918, 0.9158, 0.9417, 0.9697, 0.9997,
     1.0317, 1.0667, 1.1037, 1.1427, 1.1846, 1.2296, 1.2776};
 const std::vector<double> kBd25I = {0.1, 0.1037, 0.1296, 0.1999, 0.3368, 0.5625, 0.8991, 1.369, 1.9943, 2.7971,
     3.7997, 5.0244, 6.4932, 8.2284, 10.2521, 12.5867, 15.2542, 18.2769, 21.6771, 25.4767, 29.6982, 34.3636, 39.4952,
     45.1152, 51.2457, 57.9091, 65.1274, 72.9228, 81.3178, 90.3339, 99.9942};
-// The same diagram's 125 C curve (same digitisation), for the curve-family refusal.
+// The same diagram's 125 C curve (same digitisation, at the same currents kBd25I), for the curve-family tests.
 const std::vector<double> kBd125V = {0.426, 0.427, 0.436, 0.453, 0.4729, 0.4939, 0.5139, 0.5329, 0.5509, 0.5689,
     0.5869, 0.6059, 0.6249, 0.6459, 0.6679, 0.6909, 0.7158, 0.7428, 0.7728, 0.8038, 0.8378, 0.8748, 0.9148, 0.9577,
     1.0037, 1.0527, 1.1057, 1.1627, 1.2226, 1.2876, 1.3566};
 
-json bd_curve(const std::vector<double>& v, const std::vector<double>& i, double tj) {
-    return json{{"xLabel", "Source-drain voltage [V]"}, {"xData", v}, {"yLabel", "Source-drain current [A]"},
-                {"yData", i}, {"conditions", {{"temperature", tj}}}};
+json bd_curve(const std::vector<double>& i, const std::vector<double>& v, double tj) {
+    return json{{"xLabel", "Source-drain current [A]"}, {"xData", i}, {"yLabel", "Source-drain voltage [V]"},
+                {"yData", v}, {"conditions", {{"temperature", tj}}}};
 }
 json& ds_of(json& doc, const char* dev) {
     return doc["semiconductor"][dev]["manufacturerInfo"]["datasheetInfo"];
@@ -595,7 +604,7 @@ json& ds_of(json& doc, const char* dev) {
 json ipp045_with_body_diode() {
     json doc = json::parse(kIPP65R045C7);
     json& ds = ds_of(doc, "mosfet");
-    ds["curves"]["bodyDiodeVf"] = bd_curve(kBd25V, kBd25I, 25.0);
+    ds["curves"]["bodyDiodeVf"] = bd_curve(kBd25I, kBd25V, 25.0);
     ds["electrical"]["bodyDiodeContinuousCurrent"] = 46.0;
     return doc;
 }
@@ -610,7 +619,8 @@ std::optional<std::vector<std::string>> refusal_fields(F&& f) {
     return std::nullopt;
 }
 json synthetic_mosfet() {
-    // TEST INPUT, not data of any part: small curves that exercise one rule each.
+    // TEST INPUT, not data of any part: small curves that exercise one rule each. bodyDiodeVf is x = I_SD [A],
+    // y = V_SD [V] (Alf 2026-12-08: x/y swap approved; was xData [0.7, 1.0] V, yData [1, 10] A, same points).
     return json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "test input",
         "datasheetInfo": { "part": { "partNumber": "TEST-INPUT", "technology": "Si" },
             "electrical": { "drainSourceVoltage": 100, "onResistance": 0.01, "continuousDrainCurrent": 10,
@@ -618,34 +628,46 @@ json synthetic_mosfet() {
                 "bodyDiodeContinuousCurrent": 10 },
             "curves": {
                 "cossVsVds": { "xData": [0.5, 10, 100], "yData": [1e-9, 5e-10, 1e-10] },
-                "bodyDiodeVf": { "xData": [0.7, 1.0], "yData": [1, 10] } } } } } } })");
+                "bodyDiodeVf": { "xData": [1, 10], "yData": [0.7, 1.0] } } } } } } })");
 }
 } // namespace wp0a2
 
 TEST_CASE("SAS DATASHEET MOSFET IPP65R045C7 -> PWL-charge Coss (D9/D39) + fitted body diode", "[sas][wp0a2][mosfet]") {
     using namespace wp0a2;
     const json doc = ipp045_with_body_diode();
-    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), "Q1");
-    CHECK(low.leaf == SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), "Q1"));
+    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "Q1");
+    CHECK(low.leaf == SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "Q1"));
 
-    // Body diode fit (OLS of V_SD on I_SD over the 31 points): Vf 0.695143 V, Rd 6.27551 mOhm.
+    // Body diode fit (decision 2026-12-08): least squares of V_SD on I_SD over [0.1 I_S, I_S] = [4.6, 46] A, the
+    // curve resampled at 101 uniform currents. Recomputed independently (numpy: np.interp + np.polyfit,
+    // .wp0a/scripts/wp0a3_expected.py): Vf 0.7348155064 V, Rd 6.000719745 mOhm. Alf 2026-12-08 approved the change.
+    // Was (OLS over all 31 points, x = V_SD read as the voltage axis): Vf 0.6951431918, Rd 0.0062755053, points 31,
+    // currentMin 0.1, currentMax 99.9942.
     REQUIRE(low.bodyDiode.has_value());
-    CHECK(near(low.bodyDiode->forwardVoltage, 0.6951431918, 1e-6));
-    CHECK(near(low.bodyDiode->resistance, 0.0062755053, 1e-6));
-    CHECK(low.bodyDiode->points == 31);
-    CHECK(low.bodyDiode->currentMin == 0.1);
-    CHECK(low.bodyDiode->currentMax == 99.9942);
+    CHECK(near(low.bodyDiode->forwardVoltage, 0.7348155064, 1e-6));
+    CHECK(near(low.bodyDiode->resistance, 0.006000719745, 1e-6));
+    CHECK(low.bodyDiode->points == 101);
+    CHECK(low.bodyDiode->curvePoints == 31);
+    CHECK(near(low.bodyDiode->currentMin, 4.6, 1e-12));
+    CHECK(low.bodyDiode->currentMax == 46.0);
+    CHECK(low.bodyDiode->ratedCurrent == 46.0);
+    CHECK(low.bodyDiode->ratedCurrentSource == SAS::FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT);
+    CHECK(low.bodyDiode->curve.source == SAS::CurveSource::SINGLE_CURVE);
+    CHECK(low.bodyDiode->curve.temperature == std::optional<double>(25.0));
     CHECK_FALSE(low.diode.has_value());
 
-    // Coss: curve from 0 V (FROM_ZERO) to 477 V; v_min = -(Vf + Rd * 46 A) = -0.983816 V; C0 = (C1 + C2) / 2.
+    // Coss: curve from 0 V (FROM_ZERO) to 477 V; v_min = -(Vf + Rd * 46 A) = -1.010848615 V (was -0.9838164366);
+    // C0 = (C1 + C2) / 2 (unchanged).
     REQUIRE(low.coss.has_value());
     CHECK(low.coss->coverage == SAS::CossChargeCoverage::FROM_ZERO);
     CHECK(low.coss->belowZeroModel == SAS::CossBelowZeroModel::LINEAR_FIRST_SEGMENT);
     CHECK(low.coss->firstCurveVoltage == 0.0);
     CHECK(low.coss->lastCurveVoltage == 477.0);
-    CHECK(near(low.coss->belowZeroVoltage, -0.9838164366, 1e-6));
-    CHECK(near(low.coss->belowZeroCapacitance, 5.5715e-8, 1e-9));
+    CHECK(near(low.coss->belowZeroVoltage, -1.010848615, 1e-6));
+    REQUIRE(low.coss->belowZeroCapacitance.has_value());
+    CHECK(near(*low.coss->belowZeroCapacitance, 5.5715e-8, 1e-9));
     CHECK(low.coss->ratedBodyDiodeCurrent == 46.0);
+    CHECK(low.coss->curve.source == SAS::CurveSource::SINGLE_CURVE);
 
     // The leaf: Q + Coss + Dbody, all across drain-source.
     const json& leaf = low.leaf;
@@ -661,8 +683,8 @@ TEST_CASE("SAS DATASHEET MOSFET IPP65R045C7 -> PWL-charge Coss (D9/D39) + fitted
     CHECK(coss->at("behavioral").at("nature") == "piecewiseLinearCharge");
     const json& pts = coss->at("behavioral").at("points");
     REQUIRE(pts.size() == 31);   // the D39 breakpoint + the 30 curve points
-    CHECK(near(pts.at(0).at("voltage").get<double>(), -0.9838164366, 1e-6));
-    CHECK(near(pts.at(0).at("charge").get<double>(), -5.4813332767e-8, 1e-6));
+    CHECK(near(pts.at(0).at("voltage").get<double>(), -1.010848615, 1e-6));        // was -0.9838164366
+    CHECK(near(pts.at(0).at("charge").get<double>(), -5.631943057e-8, 1e-6));      // was -5.4813332767e-8
     CHECK(pts.at(1).at("voltage") == 0.0);
     CHECK(pts.at(1).at("charge") == 0.0);
     CHECK(pts.at(30).at("voltage") == 477.0);
@@ -671,15 +693,17 @@ TEST_CASE("SAS DATASHEET MOSFET IPP65R045C7 -> PWL-charge Coss (D9/D39) + fitted
     const json* dbody = find_component(leaf, "Dbody");
     REQUIRE(dbody != nullptr);
     const json& dds = dbody->at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo");
-    CHECK(near(dds.at("electrical").at("forwardVoltage").get<double>(), 0.9838164366, 1e-6));
+    CHECK(near(dds.at("electrical").at("forwardVoltage").get<double>(), 1.010848615, 1e-6));   // was 0.9838164366
     CHECK(dds.at("electrical").at("forwardVoltageAt") == 46.0);
+    CHECK(dds.at("electrical").at("forwardCurrent") == 46.0);
+    CHECK(dds.at("electrical").at("reverseVoltage") == 650);   // BV = the part's V_DSS (decision (4))
     const json& fc = dds.at("curves").at("forwardVoltageVsCurrent");
-    CHECK(fc.at("xData").get<std::vector<double>>() == kBd25I);   // transposed to the diode's I_F -> V_F
+    CHECK(fc.at("xData").get<std::vector<double>>() == kBd25I);   // the diode's I_F -> V_F
     CHECK(fc.at("yData").get<std::vector<double>>() == kBd25V);
     CHECK(fc.at("conditions").at("temperature") == 25.0);
 
     // REQUIREMENTS is unchanged: the ideal switch alone.
-    CHECK(SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS)).at("components").size() == 1);
+    CHECK(SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard).at("components").size() == 1);
 }
 
 TEST_CASE("SAS DATASHEET MOSFET refusals on real records (Coss curve, body diode, I_rated, families)", "[sas][wp0a2][mosfet][typed]") {
@@ -688,32 +712,41 @@ TEST_CASE("SAS DATASHEET MOSFET refusals on real records (Coss curve, body diode
     const Fidelity real(Fidelity::Origin::DATASHEET);
     // IPP65R045C7 as TAS holds it: Coss curve from 0 V, no body-diode curve.
     const json asIs = json::parse(kIPP65R045C7);
-    CHECK(refusal([&] { SAS::sas_to_cias(asIs, real); }) == R::BodyDiodeCurveMissing);
-    CHECK(refusal_fields([&] { SAS::sas_to_cias(asIs, real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(asIs, real, kCard); }) == R::BodyDiodeCurveMissing);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(asIs, real, kCard); })
           == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.bodyDiodeVf"});
 
     // With the curve but without I_S: v_min cannot be built.
     json noIs = ipp045_with_body_diode();
     ds_of(noIs, "mosfet")["electrical"].erase("bodyDiodeContinuousCurrent");
-    CHECK(refusal([&] { SAS::sas_to_cias(noIs, real); }) == R::MissingField);
-    CHECK(refusal_fields([&] { SAS::sas_to_cias(noIs, real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(noIs, real, kCard); }) == R::MissingField);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(noIs, real, kCard); })
           == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent"});
 
-    // The datasheet diagram's two curves (25 C and 125 C) as a PEAS curveFamily: no schema field marks the member.
+    // The datasheet diagram's two curves (25 C and 125 C) as a PEAS curveFamily. Decision 2026-12-08 ("Curve
+    // families"): lowered at the request's junction temperature, here 25 C, the member stated at 25 C. Alf
+    // 2026-12-08 approved the change; was refused BodyDiodeCurveFamilyNeedsSelection (an enum value now removed).
     json fam = ipp045_with_body_diode();
     ds_of(fam, "mosfet")["curves"]["bodyDiodeVf"] =
-        json::array({bd_curve(kBd25V, kBd25I, 25.0), bd_curve(kBd125V, kBd25I, 125.0)});
-    CHECK(refusal([&] { SAS::sas_to_cias(fam, real); }) == R::BodyDiodeCurveFamilyNeedsSelection);
+        json::array({bd_curve(kBd25I, kBd25V, 25.0), bd_curve(kBd25I, kBd125V, 125.0)});
+    {
+        const SAS::SasLowering f = SAS::sas_lower(fam, real, kCard);
+        REQUIRE(f.bodyDiode.has_value());
+        CHECK(f.bodyDiode->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+        CHECK(f.bodyDiode->curve.temperature == std::optional<double>(25.0));
+        CHECK(near(f.bodyDiode->forwardVoltage, 0.7348155064, 1e-6));   // = the single 25 C curve's fit
+        CHECK(near(f.bodyDiode->resistance, 0.006000719745, 1e-6));
+    }
 
     // IPP65R065C7 (TAS, verbatim): its cossVsVds starts at 5 V, above the D10 limit.
-    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kIPP65R065C7), real); }) == R::CossCurveStartsAbove1V);
-    CHECK(refusal_fields([&] { SAS::sas_to_cias(json::parse(kIPP65R065C7), real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kIPP65R065C7), real, kCard); }) == R::CossCurveStartsAbove1V);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(json::parse(kIPP65R065C7), real, kCard); })
           == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.cossVsVds"});
 
     // IPW60R060P7 (TAS, verbatim): its cossVsVds starts at 0.107 V, so it passes the D10 rule and the lowering goes
     // on to the body diode, which the record does not carry. (Its UNKNOWN_BELOW_FIRST_POINT lowering on real data
     // needs the datasheet's body-diode diagram: open question, see the synthetic case below.)
-    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kIPW60R060P7), real); }) == R::BodyDiodeCurveMissing);
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kIPW60R060P7), real, kCard); }) == R::BodyDiodeCurveMissing);
 }
 
 TEST_CASE("SAS DATASHEET MOSFET Coss curve from above 0 V (D10) on a synthetic test input", "[sas][wp0a2][mosfet]") {
@@ -724,12 +757,17 @@ TEST_CASE("SAS DATASHEET MOSFET Coss curve from above 0 V (D10) on a synthetic t
 
     // UNKNOWN_BELOW_FIRST_POINT (D10, first point in (0, 1] V). Fit through two points: Rd = 0.3 V / 9 A,
     // Vf = 0.7 - Rd; v_min = -(Vf + Rd * 10 A) = -1.0 V; C0 = 7.5e-10 F; Q(v_min) = -C0 * (0.5 + 1.0).
-    SAS::SasLowering low = SAS::sas_lower(base, real);
+    SAS::SasLowering low = SAS::sas_lower(base, real, kCard);
     REQUIRE(low.coss.has_value());
     CHECK(low.coss->coverage == SAS::CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT);
     CHECK(low.coss->firstCurveVoltage == 0.5);
     CHECK(near(low.coss->belowZeroVoltage, -1.0, 1e-12));
-    CHECK(near(low.coss->belowZeroCapacitance, 7.5e-10, 1e-12));
+    REQUIRE(low.coss->belowZeroCapacitance.has_value());
+    CHECK(near(*low.coss->belowZeroCapacitance, 7.5e-10, 1e-12));
+    CHECK(low.coss->belowZeroModel == SAS::CossBelowZeroModel::LINEAR_FIRST_SEGMENT);
+    REQUIRE(low.bodyDiode.has_value());   // fit range [1, 10] A covered by the curve [1, 10] A
+    CHECK(low.bodyDiode->currentMin == 1.0);
+    CHECK(low.bodyDiode->currentMax == 10.0);
     const json& pts = find_component(low.leaf, "Coss")->at("behavioral").at("points");
     REQUIRE(pts.size() == 4);
     CHECK(near(pts.at(0).at("charge").get<double>(), -1.125e-9, 1e-12));
@@ -743,45 +781,63 @@ TEST_CASE("SAS DATASHEET MOSFET curve refusals on synthetic test inputs", "[sas]
     const Fidelity real(Fidelity::Origin::DATASHEET);
     const json base = synthetic_mosfet();
     auto with = [&](const std::function<void(json&)>& edit) { json d = base; edit(ds_of(d, "mosfet")); return d; };
-    // CossCurveInvalid: not ascending, a negative C, a start below 0 V, a single point.
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {0.5, 0.4, 100}; }), real); })
+    // CossCurveInvalid: not ascending, a negative C, a single point. (A start below 0 V is no longer refused:
+    // decision (d) 2026-12-08 uses a measured Q(v<0); see "SAS DATASHEET MOSFET Coss curve below 0 V ...". Alf
+    // 2026-12-08 approved the change; was CossCurveInvalid.)
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {0.5, 0.4, 100}; }), real, kCard); })
           == R::CossCurveInvalid);
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["yData"] = {1e-9, -5e-10, 1e-10}; }), real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["yData"] = {1e-9, -5e-10, 1e-10}; }), real, kCard); })
           == R::CossCurveInvalid);
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {-0.5, 10, 100}; }), real); })
-          == R::CossCurveInvalid);
+    CHECK_NOTHROW(SAS::sas_to_cias(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {-0.5, 10, 100}; }), real, kCard));
     CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) {
-              ds["curves"]["cossVsVds"] = json{{"xData", {0.5}}, {"yData", {1e-9}}}; }), real); })
+              ds["curves"]["cossVsVds"] = json{{"xData", {0.5}}, {"yData", {1e-9}}}; }), real, kCard); })
           == R::CossCurveInvalid);
-    // CossCurveFamilyNeedsSelection: a two-member family (distinct conditions, as the PEAS curveFamily requires).
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) {
+    // A two-member Coss family (distinct conditions, as the PEAS curveFamily requires) is lowered at the request's
+    // 25 C, the member stated at 25 C (decision 2026-12-08; was refused CossCurveFamilyNeedsSelection, now removed).
+    {
+        const SAS::SasLowering f = SAS::sas_lower(with([](json& ds) {
               json a = ds["curves"]["cossVsVds"]; a["conditions"] = {{"temperature", 25.0}};
               json b = a; b["conditions"] = {{"temperature", 125.0}}; b["yData"] = {1.1e-9, 5.5e-10, 1.1e-10};
-              ds["curves"]["cossVsVds"] = json::array({a, b}); }), real); })
-          == R::CossCurveFamilyNeedsSelection);
+              ds["curves"]["cossVsVds"] = json::array({a, b}); }), real, kCard);
+        REQUIRE(f.coss.has_value());
+        CHECK(f.coss->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+        CHECK(near(*f.coss->belowZeroCapacitance, 7.5e-10, 1e-12));   // the 25 C member's first segment
+    }
     // CossCurveMissing: no curves at all.
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds.erase("curves"); }), real); }) == R::CossCurveMissing);
-    // BodyDiodeCurveInvalid: a current <= 0; unequal lengths.
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["yData"] = {0, 10}; }), real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds.erase("curves"); }), real, kCard); }) == R::CossCurveMissing);
+    // BodyDiodeCurveInvalid: a current <= 0; unequal lengths. (x = I_SD since the 2026-12-08 axis swap; was the
+    // same edits on yData.)
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["xData"] = {0, 10}; }), real, kCard); })
           == R::BodyDiodeCurveInvalid);
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["yData"] = {1, 10, 20}; }), real); })
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["xData"] = {1, 10, 20}; }), real, kCard); })
           == R::BodyDiodeCurveInvalid);
-    // DiodeFitNotPhysical on the body diode: V_SD falling with I_SD gives Rd < 0.
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["xData"] = {1.0, 1.1};
-                                                             ds["curves"]["bodyDiodeVf"]["yData"] = {10, 1}; }), real); })
+    // A voltage <= 0 is refused too.
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["yData"] = {0.0, 1.0}; }), real, kCard); })
+          == R::BodyDiodeCurveInvalid);
+    // DiodeFitNotPhysical on the body diode: V_SD falling with I_SD gives Rd < 0 (same points as before the swap:
+    // 1 A at 1.1 V, 10 A at 1.0 V).
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& ds) { ds["curves"]["bodyDiodeVf"]["xData"] = {1, 10};
+                                                             ds["curves"]["bodyDiodeVf"]["yData"] = {1.1, 1.0}; }), real, kCard); })
           == R::DiodeFitNotPhysical);
+
 }
 
 TEST_CASE("SAS DATASHEET diode MUR460 -> Vf + Rd fit, curve carried (D11)", "[sas][wp0a2][diode]") {
     using namespace wp0a2;
     const json doc = json::parse(kMUR460);   // Vishay MUR460, TAS verbatim; curve digitised from mur440-e3.pdf
-    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), "D1");
+    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "D1");
+    // Fit over [0.1 I_F, I_F] = [0.4, 4] A (forwardCurrent 4 A), 101 resampled points; recomputed independently
+    // (numpy, .wp0a/scripts/wp0a3_expected.py). Alf 2026-12-08 approved the change. Was (OLS over all 11 points):
+    // Vf 0.8729104815, Rd 0.0446856557, points 11, currentMin 0.01015, currentMax 20.51.
     REQUIRE(low.diode.has_value());
-    CHECK(near(low.diode->forwardVoltage, 0.8729104815, 1e-6));
-    CHECK(near(low.diode->resistance, 0.0446856557, 1e-6));
-    CHECK(low.diode->points == 11);
-    CHECK(low.diode->currentMin == 0.01015);
-    CHECK(low.diode->currentMax == 20.51);
+    CHECK(near(low.diode->forwardVoltage, 0.8432457028, 1e-6));
+    CHECK(near(low.diode->resistance, 0.0880172783, 1e-6));
+    CHECK(low.diode->points == 101);
+    CHECK(low.diode->curvePoints == 11);
+    CHECK(near(low.diode->currentMin, 0.4, 1e-12));
+    CHECK(low.diode->currentMax == 4.0);
+    CHECK(low.diode->ratedCurrentSource == SAS::FitCurrentSource::FORWARD_CURRENT);
+    CHECK(low.diode->curve.source == SAS::CurveSource::SINGLE_CURVE);
     CHECK_FALSE(low.coss.has_value());
     REQUIRE(low.leaf.at("components").size() == 1);
     const json& dds = low.leaf.at("components").at(0).at("data").at("semiconductor").at("diode")
@@ -792,22 +848,31 @@ TEST_CASE("SAS DATASHEET diode MUR460 -> Vf + Rd fit, curve carried (D11)", "[sa
           doc.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo").at("curves")
               .at("forwardVoltageVsCurrent"));
 
-    // A real part lowers its datasheet alone: a requirement C_j in the document (TEST INPUT) is not carried.
+    // A real part lowers its datasheet alone: a requirement C_j in the document (TEST INPUT) is not carried. The
+    // atom states only its device type (decision (g) 2026-12-08: every atom is a valid PEAS document). Alf
+    // 2026-12-08 approved the change; was: the atom carries no inputs at all.
     json withReq = doc;
     withReq["inputs"]["designRequirements"] = json{{"deviceType", "diode"}, {"junctionCapacitance", 1e-10},
                                                    {"junctionCapacitanceVr", 10}};
-    CHECK_FALSE(SAS::sas_to_cias(withReq, Fidelity(Fidelity::Origin::DATASHEET))
-                    .at("components").at(0).at("data").contains("inputs"));
+    CHECK(SAS::sas_to_cias(withReq, Fidelity(Fidelity::Origin::DATASHEET), kCard)
+              .at("components").at(0).at("data").at("inputs") == json{{"designRequirements", {{"deviceType", "diode"}}}});
 }
 
 TEST_CASE("SAS DATASHEET bridge GBU8K -> four diodes carrying the curve", "[sas][wp0a2][diode][bridge]") {
     using namespace wp0a2;
     const json doc = json::parse(kGBU8K);   // Vishay GBU8K, TAS verbatim (bridge tagging in the record)
-    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), "D1");
+    SAS::SasLowering low = SAS::sas_lower(doc, Fidelity(Fidelity::Origin::DATASHEET), kCard, "D1");
+    // No forwardCurrent: the fit range is [0.1, 1] x rectifiedOutputCurrent = [0.8, 8] A (decision (2) 2026-12-08),
+    // recomputed independently (numpy). Alf 2026-12-08 approved the change. Was (OLS over all 6 points):
+    // Vf 0.7459514314, Rd 0.0079340272, points 6.
     REQUIRE(low.diode.has_value());
-    CHECK(near(low.diode->forwardVoltage, 0.7459514314, 1e-6));
-    CHECK(near(low.diode->resistance, 0.0079340272, 1e-6));
-    CHECK(low.diode->points == 6);
+    CHECK(near(low.diode->forwardVoltage, 0.7765105438, 1e-6));
+    CHECK(near(low.diode->resistance, 0.02057561241, 1e-6));
+    CHECK(low.diode->points == 101);
+    CHECK(low.diode->curvePoints == 6);
+    CHECK(low.diode->ratedCurrentSource == SAS::FitCurrentSource::RECTIFIED_OUTPUT_CURRENT);
+    CHECK(near(low.diode->currentMin, 0.8, 1e-12));
+    CHECK(low.diode->currentMax == 8.0);
     const json& leaf = low.leaf;
     CHECK(port_names(leaf) == std::vector<std::string>{"ac1", "ac2", "dcPlus", "dcMinus"});
     REQUIRE(leaf.at("components").size() == 4);
@@ -829,20 +894,323 @@ TEST_CASE("SAS DATASHEET diode curve refusals (family, invalid, fit)", "[sas][wp
     using namespace wp0a2;
     using R = SAS::SasErrorReason;
     const Fidelity real(Fidelity::Origin::DATASHEET);
-    // SAS worked example 18 (Vishay VS-3C12ET07S2L-M3, V_F(I_F) at several Tj as a curveFamily), wrapped in
-    // {"semiconductor": ...}: no schema field marks the member to lower.
-    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kExample18), real); }) == R::DiodeCurveFamilyNeedsSelection);
-    CHECK(refusal_fields([&] { SAS::sas_to_cias(json::parse(kExample18), real); })
-          == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.forwardVoltageVsCurrent"});
+    // SAS worked example 18 (Vishay VS-3C12ET07S2L-M3, V_F(I_F) at -55/25/125/150/175 C as a curveFamily), wrapped
+    // in {"semiconductor": ...}: lowered at the request's 25 C, the 25 C member, fit over [1.2, 12] A (forwardCurrent
+    // 12 A), recomputed independently (numpy). Alf 2026-12-08 approved the change; was refused
+    // DiodeCurveFamilyNeedsSelection (an enum value now removed).
+    {
+        const SAS::SasLowering low = SAS::sas_lower(json::parse(kExample18), real, kCard);
+        REQUIRE(low.diode.has_value());
+        CHECK(low.diode->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+        CHECK(low.diode->curve.temperature == std::optional<double>(25.0));
+        CHECK(near(low.diode->forwardVoltage, 1.028816965, 1e-6));
+        CHECK(near(low.diode->resistance, 0.02788252483, 1e-6));
+    }
     // TEST INPUTS on the MUR460 record: a current <= 0, a non-ascending current, a falling V_F (Rd < 0).
     auto with = [&](const std::function<void(json&)>& edit) {
         json d = json::parse(kMUR460); edit(ds_of(d, "diode")["curves"]["forwardVoltageVsCurrent"]); return d; };
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& c) { c["xData"][0] = 0.0; }), real); }) == R::DiodeCurveInvalid);
-    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& c) { c["xData"][1] = 0.001; }), real); }) == R::DiodeCurveInvalid);
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& c) { c["xData"][0] = 0.0; }), real, kCard); }) == R::DiodeCurveInvalid);
+    CHECK(refusal([&] { SAS::sas_to_cias(with([](json& c) { c["xData"][1] = 0.001; }), real, kCard); }) == R::DiodeCurveInvalid);
     CHECK(refusal([&] { SAS::sas_to_cias(with([](json& c) {
-              c["xData"] = {1.0, 2.0}; c["yData"] = {1.0, 0.9}; }), real); }) == R::DiodeFitNotPhysical);
+              // Alf 2026-12-08: input covers the [0.1 I, I] = [0.4, 4] A fit range (was {1, 2} A, which the new
+              // fit range refuses FitRangeNotCovered before the fit); V_F still falls, expected reason unchanged.
+              c["xData"] = {0.4, 4.0}; c["yData"] = {1.0, 0.9}; }), real, kCard); }) == R::DiodeFitNotPhysical);
     // The topology / forwardVoltage checks still come first: GBU8K with a disagreeing count is refused for that.
     json bad = json::parse(kGBU8K);
     ds_of(bad, "diode")["electrical"]["numberOfElements"] = 3;
-    CHECK(refusal([&] { SAS::sas_to_cias(bad, real); }) == R::UnsupportedConfiguration);
+    CHECK(refusal([&] { SAS::sas_to_cias(bad, real, kCard); }) == R::UnsupportedConfiguration);
+}
+
+// ═══ Decisions of 2026-12-08 (proposal §19, S10): curve families, fit range, Q(v<0), diode model, ideal drop ═══
+
+TEST_CASE("SAS curve family at the junction temperature: member, interpolation, refusals", "[sas][wp0a2][family]") {
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    // Real datasheet data: IPP65R045C7 Diagram 11, the 25 C and 125 C curves (same digitisation, same currents),
+    // as a PEAS curveFamily on the TAS record (test input: the record does not carry the curve yet).
+    json fam = ipp045_with_body_diode();
+    ds_of(fam, "mosfet")["curves"]["bodyDiodeVf"] =
+        json::array({bd_curve(kBd25I, kBd25V, 25.0), bd_curve(kBd25I, kBd125V, 125.0)});
+
+    // 75 C: linear in temperature between the two members at every current of either (here the same currents),
+    // fit over [4.6, 46] A. Expected values recomputed independently (numpy, .wp0a/scripts/wp0a3_expected.py).
+    const SAS::SasLowering i75 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(75.0));
+    REQUIRE(i75.bodyDiode.has_value());
+    CHECK(i75.bodyDiode->curve.source == SAS::CurveSource::FAMILY_INTERPOLATED);
+    CHECK(i75.bodyDiode->curve.temperature == std::optional<double>(75.0));
+    CHECK(i75.bodyDiode->curve.lowerMemberTemperature == std::optional<double>(25.0));
+    CHECK(i75.bodyDiode->curve.upperMemberTemperature == std::optional<double>(125.0));
+    CHECK(near(i75.bodyDiode->forwardVoltage, 0.6581356702, 1e-6));
+    CHECK(near(i75.bodyDiode->resistance, 0.007256262527, 1e-6));
+    REQUIRE(i75.coss.has_value());
+    CHECK(near(i75.coss->belowZeroVoltage, -0.9919237464, 1e-6));
+    const json& fc = find_component(i75.leaf, "Dbody")->at("semiconductor").at("diode").at("manufacturerInfo")
+                         .at("datasheetInfo").at("curves").at("forwardVoltageVsCurrent");
+    CHECK(fc.at("conditions").at("temperature") == 75.0);
+    CHECK(fc.at("xData").get<std::vector<double>>() == kBd25I);
+    for (size_t k = 0; k < kBd25I.size(); ++k)
+        CHECK(near(fc.at("yData").at(k).get<double>(), 0.5 * (kBd25V[k] + kBd125V[k]), 1e-12));
+
+    // At a member's own temperature: that member.
+    const SAS::SasLowering m125 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(125.0));
+    CHECK(m125.bodyDiode->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+    CHECK(near(m125.bodyDiode->forwardVoltage, 0.581455834, 1e-6));
+    CHECK(near(m125.bodyDiode->resistance, 0.008511805308, 1e-6));
+
+    // Outside the measured range [25, 125] C: refused, no extrapolation.
+    for (double tj : {150.0, 0.0}) {
+        auto e = wp0a::catch_error([&] { SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(tj)); });
+        CHECK(wp0a::reason_of(e) == R::CurveFamilyTemperatureOutsideRange);
+        CHECK(wp0a::fields_of(e) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.bodyDiodeVf"});
+    }
+    // TEST INPUTS on the same family: a member whose conditions state no temperature (PEAS requires every member to
+    // state conditions); a member stating two different ones; two members at one temperature; members that share
+    // no current range.
+    json noT = fam;
+    ds_of(noT, "mosfet")["curves"]["bodyDiodeVf"][1]["conditions"] = {{"gateSourceVoltage", 0.0}};
+    CHECK(refusal([&] { SAS::sas_to_cias(noT, real, kCard); }) == R::CurveFamilyTemperatureNotStated);
+    json twoT = fam;
+    ds_of(twoT, "mosfet")["curves"]["bodyDiodeVf"][1]["conditions"]["junctionTemperature"] = 100.0;
+    CHECK(refusal([&] { SAS::sas_to_cias(twoT, real, kCard); }) == R::CurveFamilyTemperatureNotStated);
+    json same = fam;
+    ds_of(same, "mosfet")["curves"]["bodyDiodeVf"][1]["conditions"]["temperature"] = 25.0;
+    CHECK(refusal([&] { SAS::sas_to_cias(same, real, kCard); }) == R::CurveFamilyMembersAmbiguous);
+    json apart = fam;
+    ds_of(apart, "mosfet")["curves"]["bodyDiodeVf"] =
+        json::array({bd_curve({1.0, 2.0}, {0.7, 0.8}, 25.0), bd_curve({3.0, 4.0}, {0.6, 0.7}, 125.0)});
+    CHECK(refusal([&] { SAS::sas_lower(apart, real, SAS::SasLoweringRequest::spice_diode_card(75.0)); })
+          == R::CurveFamilyMembersDoNotOverlap);
+    // A family member's temperature may be stated as conditions.junctionTemperature.
+    json tjKey = fam;
+    for (auto& m : ds_of(tjKey, "mosfet")["curves"]["bodyDiodeVf"]) {
+        const double t = m["conditions"]["temperature"].get<double>();
+        m["conditions"] = {{"junctionTemperature", t}};
+    }
+    CHECK(SAS::sas_lower(tjKey, real, kCard).bodyDiode->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+}
+
+TEST_CASE("SAS Vf + Rd fit range [0.1 I, I]: FitRangeNotCovered and the rated current", "[sas][wp0a2][fit]") {
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    // TEST INPUT: IPP65R045C7 with I_S = 200 A; its curve reaches 99.9942 A, short of the fit range [20, 200] A.
+    json bigIs = ipp045_with_body_diode();
+    ds_of(bigIs, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = 200.0;
+    auto e1 = wp0a::catch_error([&] { SAS::sas_to_cias(bigIs, real, kCard); });
+    CHECK(wp0a::reason_of(e1) == R::FitRangeNotCovered);
+    CHECK(wp0a::fields_of(e1) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.bodyDiodeVf"});
+    // TEST INPUTS on MUR460 (curve 0.01015 .. 20.51 A): I_F = 30 A (upper end not covered), I_F = 0.05 A (the fit
+    // range starts at 0.005 A, below the curve's first point).
+    for (double iF : {30.0, 0.05}) {
+        json d = json::parse(kMUR460);
+        ds_of(d, "diode")["electrical"]["forwardCurrent"] = iF;
+        auto e = wp0a::catch_error([&] { SAS::sas_to_cias(d, real, kCard); });
+        CHECK(wp0a::reason_of(e) == R::FitRangeNotCovered);
+        CHECK(wp0a::fields_of(e) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.forwardVoltageVsCurrent"});
+    }
+    // No rated current: refused with the field, never a default.
+    json noIf = json::parse(kMUR460);
+    ds_of(noIf, "diode")["electrical"].erase("forwardCurrent");
+    auto e2 = wp0a::catch_error([&] { SAS::sas_to_cias(noIf, real, kCard); });
+    CHECK(wp0a::reason_of(e2) == R::MissingField);
+    CHECK(wp0a::fields_of(e2) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.forwardCurrent"});
+    json bridgeNoI = json::parse(kGBU8K);
+    ds_of(bridgeNoI, "diode")["electrical"].erase("rectifiedOutputCurrent");
+    auto e3 = wp0a::catch_error([&] { SAS::sas_to_cias(bridgeNoI, real, kCard); });
+    CHECK(wp0a::reason_of(e3) == R::MissingField);
+    CHECK(wp0a::fields_of(e3) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.rectifiedOutputCurrent"});
+    // A bridge that states forwardCurrent fits at it (TEST INPUT: GBU8K with I_F = 4 A -> range [0.4, 4] A).
+    json bridgeIf = json::parse(kGBU8K);
+    ds_of(bridgeIf, "diode")["electrical"]["forwardCurrent"] = 4.0;
+    const SAS::SasLowering b = SAS::sas_lower(bridgeIf, real, kCard);
+    CHECK(b.diode->ratedCurrentSource == SAS::FitCurrentSource::FORWARD_CURRENT);
+    CHECK(b.diode->currentMax == 4.0);
+}
+
+TEST_CASE("SAS Coss curve below 0 V: measured Q(v<0) (synthetic test input)", "[sas][wp0a2][mosfet][coss]") {
+    // Decision (d) 2026-12-08: a measured Q(v<0) replaces the linear extension. TAS holds no MOSFET whose cossVsVds
+    // goes below 0 V (2026-12-07), so this is covered by a labelled synthetic test input only (Alf's choice (6)).
+    using namespace wp0a2;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    auto with_x = [](std::vector<double> x) {
+        json d = synthetic_mosfet(); ds_of(d, "mosfet")["curves"]["cossVsVds"]["xData"] = x; return d; };
+    // v_min = -1.0 V (synthetic body diode). Curve from -0.5 V: measured down to -0.5 V, C0 = 7.5e-10 F on to -1 V.
+    // Q = 0 at 0 V on the atom's linear Q: the first segment (C 7.5e-10 F) gives Q(-0.5) = -3.75e-10 C.
+    const SAS::SasLowering a = SAS::sas_lower(with_x({-0.5, 10, 100}), real, kCard);
+    REQUIRE(a.coss.has_value());
+    CHECK(a.coss->belowZeroModel == SAS::CossBelowZeroModel::MEASURED_THEN_LINEAR_FIRST_SEGMENT);
+    CHECK(a.coss->coverage == SAS::CossChargeCoverage::FROM_ZERO);
+    REQUIRE(a.coss->belowZeroCapacitance.has_value());
+    CHECK(near(*a.coss->belowZeroCapacitance, 7.5e-10, 1e-12));
+    const json& pa = find_component(a.leaf, "Coss")->at("behavioral").at("points");
+    REQUIRE(pa.size() == 4);
+    CHECK(near(pa.at(0).at("voltage").get<double>(), -1.0, 1e-12));
+    CHECK(near(pa.at(0).at("charge").get<double>(), -7.5e-10, 1e-9));
+    CHECK(pa.at(1).at("voltage") == -0.5);
+    CHECK(near(pa.at(1).at("charge").get<double>(), -3.75e-10, 1e-9));
+    CHECK(near(pa.at(2).at("charge").get<double>(), 7.5e-9, 1e-9));
+    // Curve from -2 V, below v_min: the measured curve only, no extension, no carried capacitance.
+    const SAS::SasLowering b = SAS::sas_lower(with_x({-2.0, 10, 100}), real, kCard);
+    CHECK(b.coss->belowZeroModel == SAS::CossBelowZeroModel::MEASURED);
+    CHECK_FALSE(b.coss->belowZeroCapacitance.has_value());
+    const json& pb = find_component(b.leaf, "Coss")->at("behavioral").at("points");
+    REQUIRE(pb.size() == 3);
+    CHECK(pb.at(0).at("voltage") == -2.0);
+    CHECK(near(pb.at(0).at("charge").get<double>(), -1.5e-9, 1e-9));
+    CHECK(near(pb.at(1).at("charge").get<double>(), 7.5e-9, 1e-9));
+}
+
+TEST_CASE("SAS diode model PIECEWISE_LINEAR: the S10 atom, emitted as an exact B-source", "[sas][wp0a2][pwl]") {
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
+    const auto gpar = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::parallel_conductance(1e-9), 25.0);
+    auto check_pwl = [](const json& atom, double vf, double rd) {
+        const json& b = atom.at("behavioral");
+        CHECK(b.at("nature") == "piecewiseLinearDiode");
+        CHECK(near(b.at("thresholdVoltage").get<double>(), vf, 1e-6));
+        CHECK(near(b.at("slopeResistance").get<double>(), rd, 1e-6));
+        CHECK(atom.at("inputs") == json{{"designRequirements", json::object()}});
+    };
+    // IPP65R045C7: the body diode is the fitted (Vf, Rd); the switch and Coss atoms are those of the card lowering.
+    const json ipp = ipp045_with_body_diode();
+    const json lo = SAS::sas_to_cias(ipp, real, open, "Q1");
+    const json lc = SAS::sas_to_cias(ipp, real, kCard, "Q1");
+    check_pwl(*find_component(lo, "Dbody"), 0.7348155064, 0.006000719745);
+    CHECK(find_component(lo, "Dbody")->at("behavioral").at("offState") == json{{"kind", "open"}});
+    CHECK(*find_component(lo, "Coss") == *find_component(lc, "Coss"));
+    CHECK(*find_component(lo, "Q") == *find_component(lc, "Q"));
+    CHECK(emits(lo, "max(V("));
+    CHECK(emits(lo, "off state open"));
+    const json lg = SAS::sas_to_cias(ipp, real, gpar, "Q1");
+    CHECK(find_component(lg, "Dbody")->at("behavioral").at("offState") ==
+          json{{"kind", "parallelConductance"}, {"conductance", 1e-9}});
+    CHECK(emits(lg, "off state parallelConductance G="));
+    // MUR460 and GBU8K (every bridge diode the same fitted atom).
+    const json m = SAS::sas_to_cias(json::parse(kMUR460), real, open, "D1");
+    REQUIRE(m.at("components").size() == 1);
+    check_pwl(m.at("components").at(0).at("data"), 0.8432457028, 0.0880172783);
+    CHECK(emits(m, "max(V("));
+    const json g = SAS::sas_to_cias(json::parse(kGBU8K), real, open, "BR1");
+    REQUIRE(g.at("components").size() == 4);
+    for (const auto& c : g.at("components")) check_pwl(c.at("data"), 0.7765105438, 0.02057561241);
+    CHECK(emits(g, "max(V("));
+
+    // Choice (1) 2026-12-08: no curve to fit -> PiecewiseLinearDiodeNotAvailable (ideal diode, ideal bridge,
+    // optocoupler LED). The ideal MOSFET has no diode and still lowers.
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(R"({"semiconductor":{"diode":{}}})"), ideal, open); })
+          == R::PiecewiseLinearDiodeNotAvailable);
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kGBU4K), ideal, open); }) == R::PiecewiseLinearDiodeNotAvailable);
+    CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kVO617A3), real, open); }) == R::PiecewiseLinearDiodeNotAvailable);
+    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}}})"), ideal, open).at("components").size() == 1);
+}
+
+TEST_CASE("SAS lowering request: named constructors and request_from_json refusals", "[sas][wp0a2][request]") {
+    using R = SAS::SasErrorReason;
+    const auto pl = SAS::request_from_json(json::parse(R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":75,
+                                                           "offState":{"kind":"parallelConductance","conductance":1e-9}})"));
+    CHECK(pl.diodeModel() == SAS::DiodeModel::PIECEWISE_LINEAR);
+    CHECK(pl.junctionTemperature() == 75.0);
+    CHECK(pl.offState().kind == SAS::DiodeOffStateKind::PARALLEL_CONDUCTANCE);
+    CHECK(pl.offState().conductance == std::optional<double>(1e-9));
+    const auto card = SAS::request_from_json(json::parse(R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25})"));
+    CHECK(card.diodeModel() == SAS::DiodeModel::SPICE_DIODE_CARD);
+    CHECK(refusal([&] { (void)card.offState(); }) == R::InvalidRequest);
+    const std::vector<std::pair<const char*, std::vector<std::string>>> bad = {
+        {R"([])", {}},
+        {R"({"diodeModel":"SPICE_DIODE_CARD"})", {"junctionTemperature"}},
+        {R"({"junctionTemperature":25})", {"diodeModel"}},
+        {R"({"diodeModel":"EXPONENTIAL","junctionTemperature":25})", {"diodeModel"}},
+        {R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,"offState":{"kind":"open"}})", {"offState"}},
+        {R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25})", {"offState"}},
+        {R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,"offState":{"kind":"open","conductance":1}})", {"offState"}},
+        {R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,"offState":{"kind":"parallelConductance"}})", {"offState.conductance"}},
+        {R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,"offState":{"kind":"parallelConductance","conductance":0}})", {"offState.conductance"}},
+        {R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,"offState":{"kind":"leaky"}})", {"offState.kind"}},
+    };
+    for (const auto& [text, fields] : bad) {
+        INFO(text);
+        auto e = wp0a::catch_error([&] { SAS::request_from_json(json::parse(text)); });
+        CHECK(wp0a::reason_of(e) == R::InvalidRequest);
+        CHECK(wp0a::fields_of(e) == fields);
+    }
+    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::nan("")); }) == R::InvalidRequest);
+    CHECK(refusal([&] { SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), INFINITY); })
+          == R::InvalidRequest);
+}
+
+TEST_CASE("SAS DATASHEET leaves are well-formed CIAS bricks and emit", "[sas][wp0a2][valid]") {
+    // Decision (g) 2026-12-08: every atom of a DATASHEET leaf is a PEAS document (inputs included). CIAS's
+    // structural validator and emitter run on each; the PEAS JSON-Schema check of the same atoms is
+    // .wp0a/bench/validate (validate_atoms.py), fed by the SAS_DUMP_LEAVES file this test writes when set.
+    using namespace wp0a2;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
+    const std::vector<std::tuple<std::string, json, SAS::SasLoweringRequest>> cases = {
+        {"IPP65R045C7 card", ipp045_with_body_diode(), kCard},
+        {"IPP65R045C7 pwl", ipp045_with_body_diode(), open},
+        {"MUR460 card", json::parse(kMUR460), kCard},
+        {"MUR460 pwl", json::parse(kMUR460), open},
+        {"GBU8K card", json::parse(kGBU8K), kCard},
+        {"GBU8K pwl", json::parse(kGBU8K), open},
+        {"Example18 card", json::parse(kExample18), kCard},
+        {"VO617A-3 card", json::parse(kVO617A3), kCard},
+    };
+    const char* dump = std::getenv("SAS_DUMP_LEAVES");
+    std::ofstream out;
+    if (dump) out.open(dump);
+    for (const auto& [label, doc, rq] : cases) {
+        INFO(label);
+        const json leaf = SAS::sas_to_cias(doc, real, rq, "U1");
+        const auto problems = CIAS::validate_cias_structure(CIAS::CiasCircuit::from_json(leaf));
+        std::string why;
+        for (const auto& p : problems) why += p + "; ";
+        INFO(why);
+        CHECK(problems.empty());
+        for (const auto& c : leaf.at("components")) {
+            INFO("atom " << c.at("name"));
+            CHECK(c.at("data").contains("inputs"));
+            CHECK(c.at("data").at("inputs").contains("designRequirements"));
+        }
+        CHECK_NOTHROW(emitted(leaf));
+        if (dump) out << json{{"label", label}, {"leaf", leaf}}.dump() << "\n";
+    }
+    // Decision (4): the body-diode card and the optocoupler LED carry BV (the part's V_DSS / V_R(max)).
+    CHECK(emits(SAS::sas_to_cias(ipp045_with_body_diode(), real, kCard), "BV=650"));
+    CHECK(emits(SAS::sas_to_cias(json::parse(kVO617A3), real, kCard), "BV=6"));
+}
+
+TEST_CASE("SAS ideal_diode_drop is the emitted ideal diode card's forward characteristic", "[sas][wp0a2][ideal]") {
+    // Choice (5) 2026-12-08: the ideal drop is derived from the card CIAS emits for the ideal (seed) diode,
+    // V = N Vt ln(1 + I/IS) + RS I, so it is 0 V at 0 A.
+    using wp0a2::near;
+    const json leaf = SAS::sas_to_cias(json::parse(R"({"semiconductor":{"diode":{}}})"),
+                                       Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
+    const std::string sub = emitted(leaf);
+    INFO(sub);
+    auto param = [&](const std::string& key) {
+        const auto p = sub.find(" " + key + "=", sub.find(" D("));
+        REQUIRE(p != std::string::npos);
+        return std::stod(sub.substr(p + key.size() + 2));
+    };
+    CHECK(sub.find(" D(IS=") != std::string::npos);
+    const auto isPos = sub.find("D(IS=");
+    REQUIRE(isPos != std::string::npos);
+    CHECK(std::stod(sub.substr(isPos + 5)) == SAS::IDEAL_DIODE_IS);
+    CHECK(param("N") == SAS::IDEAL_DIODE_N);
+    CHECK(param("RS") == SAS::IDEAL_DIODE_RS);
+    CHECK(SAS::ideal_diode_drop(0.0) == 0.0);
+    for (double i : {1e-3, 1.0, 10.0}) {
+        const double v = SAS::ideal_diode_drop(i);
+        // The card's own equation at that drop gives back the current.
+        const double back = SAS::IDEAL_DIODE_IS *
+            std::expm1((v - SAS::IDEAL_DIODE_RS * i) / (SAS::IDEAL_DIODE_N * SAS::IDEAL_DIODE_VT));
+        CHECK(near(back, i, 1e-9));
+    }
+    CHECK(near(SAS::ideal_diode_drop(1.0), 0.025852 * std::log1p(1e14) + 1e-6, 1e-12));
+    CHECK_THROWS_AS(SAS::ideal_diode_drop(-1.0), std::invalid_argument);
+    CHECK_THROWS_AS(SAS::ideal_diode_drop(std::nan("")), std::invalid_argument);
 }

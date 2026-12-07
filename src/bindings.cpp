@@ -10,9 +10,12 @@ using json = nlohmann::json;
 PYBIND11_MODULE(PySAS, m) {
     m.doc() = "SAS (semiconductor) -> CIAS leaf converter";
     m.def("sas_to_cias",
-          [](const json& peas, const json& fidelity, const std::string& name) {
-              return SAS::sas_to_cias(peas, PEAS::fidelity_from_json(fidelity), name);
+          [](const json& peas, const json& fidelity, const json& request, const std::string& name) {
+              return SAS::sas_to_cias(peas, PEAS::fidelity_from_json(fidelity), SAS::request_from_json(request),
+                                      name);
           },
-          py::arg("peas"), py::arg("fidelity"), py::arg("name") = "semiconductor",
-          "Convert a SAS semiconductor (mosfet/diode) PEAS document to a CIAS leaf.");
+          py::arg("peas"), py::arg("fidelity"), py::arg("request"), py::arg("name") = "semiconductor",
+          "Convert a SAS semiconductor PEAS document to a CIAS leaf. request (required, no defaults): "
+          "{\"diodeModel\": \"PIECEWISE_LINEAR\" | \"SPICE_DIODE_CARD\", \"junctionTemperature\": degC, "
+          "\"offState\": {\"kind\": \"open\"} | {\"kind\": \"parallelConductance\", \"conductance\": S} (PIECEWISE_LINEAR only)}.");
 }

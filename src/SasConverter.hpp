@@ -8,9 +8,9 @@
 //             gateThresholdVoltage; the CIAS emitter (P2) builds the `S` element + `.model SW`.
 //   diode  -> a diode leaf (ports anode/cathode). The atom carries forwardVoltage; the emitter
 //             builds the `D` element + `.model D`.
-// Origins: REQUIREMENTS = ideal (idealized switch/diode defaults); DATASHEET = from
-// datasheetInfo.electrical (modelParams.vto used for Vth only when allowStoredModelParams);
-// MKF_MODEL throws. igbt is deferred (Phase 3).
+// Origins: REQUIREMENTS = ideal (the requirements seed); DATASHEET = from the record (the switch atom IS the record,
+// so CIAS reads its electrical.onResistance / gateThresholdVoltage; Fidelity.allowStoredModelParams has no effect on
+// a MOSFET); MKF_MODEL throws. igbt is deferred (Phase 3).
 //
 // ABT #2705 leaves:
 //   diode, multi-diode package (part.internalConnection; the electrical block describes ONE diode) ->
@@ -27,24 +27,38 @@
 // Missing or malformed data throws SasConversionError with a reason enum (never a default).
 //
 // DATASHEET parasitics (ABT #3021 WP0 A part 2; topology-search proposal §6.5-§6.6, decisions D9, D10, D11, D39;
-// Alf 2026-12-07):
+// Alf 2026-12-07; extended with Alf's decisions of 2026-12-08, proposal §19 and S10 §18.12):
+//   Every lowering states a SasLoweringRequest (below): the diode model (PIECEWISE_LINEAR or SPICE_DIODE_CARD,
+//   no default) and the analysis junction temperature (no default).
+//   Curves       : a curve slot holding one curve is used as it is (its stated temperature is reported). A curve
+//                  FAMILY (PEAS curveFamily) is lowered at the request's junction temperature: the member at that
+//                  temperature, or the linear interpolation (in temperature, at every x of either neighbour inside
+//                  their common x range) between the two neighbouring members. Refused when a member does not state
+//                  its temperature (conditions.junctionTemperature or conditions.temperature, degC), when two
+//                  members state the same one, or when the temperature is outside the members' range.
 //   MOSFET Coss  : from curves.cossVsVds (V_DS [V] -> C_oss [F]), lowered as a PEAS behavioral
 //                  piecewiseLinearCharge atom "Coss" (pin 1 = drain, pin 2 = source). C(v) is integrated to Q(v)
-//                  at the curve's own voltages by the trapezoidal rule, Q(v_1) = 0 and
-//                  Q(v_k) = Q(v_k-1) + (C_k-1 + C_k)/2 * (v_k - v_k-1), so each segment's capacitance is the mean
-//                  of its end-point capacitances. The single-point outputCapacitance is never used.
-//                  D10: first point <= 1 V accepted (above 0 V the charge below it is unknown:
-//                  CossLowering.coverage), above 1 V refused. D39: one breakpoint is prepended at
-//                  v_min = -(Vf + Rd * I_rated) of the part's own body diode (I_rated =
-//                  electrical.bodyDiodeContinuousCurrent), with the first segment's capacitance carried down
-//                  (CossBelowZeroModel::LINEAR_FIRST_SEGMENT).
-//   Body diode   : from curves.bodyDiodeVf (V_SD [V] -> I_SD [A]); Vf + Rd fitted by least squares (LinearDiodeFit).
-//                  The "Dbody" diode atom states forwardVoltage = Vf + Rd * I_rated at forwardVoltageAt = I_rated
-//                  (the point v_min is built from) and carries the curve as curves.forwardVoltageVsCurrent
-//                  (axes swapped to the diode schema's I_F -> V_F).
-//   Diode        : curves.forwardVoltageVsCurrent (I_F [A] -> V_F [V]) required; Vf + Rd fitted the same way; the
-//                  curve is carried into each diode atom.
-//   A curve FAMILY (PEAS curveOrFamily) is refused: no schema field marks which member to use.
+//                  at the curve's own voltages by the trapezoidal rule, so each segment's capacitance is the mean of
+//                  its end-point capacitances. Q = 0 at the curve's first point when the curve starts at or above
+//                  0 V, else Q = 0 at 0 V (on the atom's own linear interpolation). The single-point
+//                  outputCapacitance is never used. D10: a first point in (0, 1] V is accepted (the charge below it
+//                  is unknown: CossLowering.coverage, modelled with the first segment's C), above 1 V refused.
+//                  D39: below the curve, down to v_min = -(Vf + Rd * I_S) of the part's own body diode (I_S =
+//                  electrical.bodyDiodeContinuousCurrent), Q(v) is the measured curve where the curve goes below
+//                  0 V, and the first segment's capacitance carried down only beyond the curve's first point
+//                  (CossBelowZeroModel).
+//   Body diode   : from curves.bodyDiodeVf (x = I_SD [A], y = V_SD [V], SAS docs/schema.md); Vf + Rd fitted by least
+//                  squares over [0.1 I_S, I_S] on the curve resampled uniformly in current (LinearDiodeFit), refused
+//                  if the curve does not cover that range. PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
+//                  piecewiseLinearDiode {Vf, Rd, offState from the request}. SPICE_DIODE_CARD: a diode atom stating
+//                  forwardVoltage = Vf + Rd * I_S at forwardVoltageAt = I_S, reverseVoltage = drainSourceVoltage,
+//                  forwardCurrent = I_S (all the part's own or fitted from its curve) and carrying the curve.
+//   Diode        : curves.forwardVoltageVsCurrent (I_F [A] -> V_F [V]) required; Vf + Rd fitted the same way over
+//                  [0.1 I, I], I = electrical.forwardCurrent (a bridge without it: electrical.rectifiedOutputCurrent,
+//                  the current each conducting diode carries). PIECEWISE_LINEAR: one piecewiseLinearDiode atom per
+//                  diode; SPICE_DIODE_CARD: the record itself per diode (CIAS builds the card from its Vf point).
+//   Every atom is a valid PEAS document: real atoms carry the record (without spiceModel) or the values above,
+//   plus inputs.designRequirements.deviceType.
 
 #include <nlohmann/json.hpp>
 #include <string>
@@ -57,19 +71,23 @@
 
 namespace SAS {
 
-// ── DIDEAL (MKF) ideal-rectifier reference — the ideal diode's forward characteristic for design-time
-// compensation. sas_to_cias lowers an ideal diode to its requirements seed (no electrical block), which the
-// CIAS emitter realizes as MKF's DIDEAL, IS = 1e-14 A, i.e. Vf(1 A) = Vt·ln(1e14) = 0.833370 V. These
-// constants (IS = I_ref·exp(-Vf_ref/Vt) = 9.989e-15 A) agree with it to 30 µV in the drop. Any consumer
-// that must COMPENSATE for the ideal drop at design time (a converter sizing its turns ratio, etc.) uses
-// ideal_diode_drop(I) below. ──
-constexpr double IDEAL_DIODE_VF_REF = 0.8334;    // forward drop at the reference current (-> IS=1e-14 @ 1 A)
-constexpr double IDEAL_DIODE_I_REF  = 1.0;       // reference current the drop is rated at [A]
-constexpr double IDEAL_DIODE_VT     = 0.025852;  // thermal voltage kT/q (ngspice 27 °C default == CIAS Vt)
+// ── DIDEAL (MKF) ideal rectifier — the ideal diode's forward characteristic for design-time compensation.
+// sas_to_cias lowers an ideal diode to its requirements seed (no electrical block), which the CIAS emitter
+// realizes as MKF's DIDEAL card `D(IS=1e-14 N=1 RS=1e-6)`. These are that card's parameters (one source of truth:
+// sas_tests checks the emitted card states exactly these), and ideal_diode_drop() is that card's DC forward
+// characteristic, I = IS * (exp(V_j / (N * Vt)) - 1), V = V_j + RS * I. Any consumer that must COMPENSATE for the
+// ideal drop at design time (a converter sizing its turns ratio, etc.) uses ideal_diode_drop(I) below. ──
+constexpr double IDEAL_DIODE_IS = 1e-14;      // saturation current [A] (the emitted IS)
+constexpr double IDEAL_DIODE_N  = 1.0;        // emission coefficient (the emitted N)
+constexpr double IDEAL_DIODE_RS = 1e-6;       // series resistance [Ohm] (the emitted RS)
+constexpr double IDEAL_DIODE_VT = 0.025852;   // thermal voltage kT/q [V] (the CIAS emitter's Vt, ngspice 27 degC)
 
-// Forward drop of the DIDEAL rectifier at a given current — Vf(I) = Vf_ref + Vt·ln(I/I_ref).
+// Forward drop of the DIDEAL card at a forward current I >= 0 [A]: N * Vt * ln(1 + I / IS) + RS * I.
+// Throws std::invalid_argument for a negative or non-finite current (the card has no forward drop there).
 inline double ideal_diode_drop(double current) {
-    return IDEAL_DIODE_VF_REF + IDEAL_DIODE_VT * std::log(std::max(current, 1e-9) / IDEAL_DIODE_I_REF);
+    if (!std::isfinite(current) || current < 0.0)
+        throw std::invalid_argument("SAS::ideal_diode_drop: the forward current must be finite and >= 0");
+    return IDEAL_DIODE_N * IDEAL_DIODE_VT * std::log1p(current / IDEAL_DIODE_IS) + IDEAL_DIODE_RS * current;
 }
 
 // Why a SAS lowering refused a part. Callers decide on this enum, never on the message text.
@@ -83,22 +101,29 @@ enum class SasErrorReason {
     OriginNotSupported,            // the fidelity origin does not apply to semiconductors (MKF_MODEL is MAS-only)
     // DATASHEET MOSFET output capacitance (ABT #3021, proposal §6.6, D9/D10/D39)
     CossCurveMissing,                    // no curves.cossVsVds: the single-point outputCapacitance is not a Coss model
-    CossCurveFamilyNeedsSelection,       // cossVsVds is a curve family and the schema marks no member to use
-    CossCurveStartsAbove1V,              // the curve's first point is above 1 V (D10)
-    CossCurveInvalid,                    // fewer than 2 points, unequal lengths, voltages not strictly ascending
-                                         // from >= 0 V, or a negative / non-finite capacitance
-    // DATASHEET body diode of a MOSFET (Alf 2026-12-07: refused until Vsd(Isd) data lands; D39 needs it)
+    CossCurveStartsAbove1V,              // the curve's first point at or above 0 V is above 1 V (D10)
+    CossCurveInvalid,                    // fewer than 2 points, unequal lengths, voltages not strictly ascending,
+                                         // or a negative / non-finite capacitance
+    // DATASHEET body diode of a MOSFET (D39 needs it)
     BodyDiodeCurveMissing,               // no curves.bodyDiodeVf (a scalar bodyDiodeForwardVoltage cannot give Rd)
-    BodyDiodeCurveFamilyNeedsSelection,  // bodyDiodeVf is a curve family and the schema marks no member to use
-    BodyDiodeCurveInvalid,               // fewer than 2 points, unequal lengths, voltages not strictly ascending,
-                                         // or a non-positive / non-finite current
+    BodyDiodeCurveInvalid,               // fewer than 2 points, unequal lengths, currents not strictly ascending,
+                                         // or a non-positive / non-finite current or voltage
     // DATASHEET discrete diode (D11)
     DiodeCurveMissing,                   // no curves.forwardVoltageVsCurrent: one Vf point cannot give Rd
-    DiodeCurveFamilyNeedsSelection,      // forwardVoltageVsCurrent is a family and the schema marks no member
     DiodeCurveInvalid,                   // fewer than 2 points, unequal lengths, currents not strictly ascending
                                          // from > 0 A, or a non-positive / non-finite voltage
-    DiodeFitNotPhysical                  // the Vf + Rd least-squares line has Vf <= 0 or Rd <= 0 (fields() names
+    DiodeFitNotPhysical,                 // the Vf + Rd least-squares line has Vf <= 0 or Rd <= 0 (fields() names
                                          // the curve it was fitted to)
+    // Decisions of 2026-12-08 (proposal §19)
+    CurveFamilyTemperatureNotStated,     // a curve-family member states no temperature (conditions.junctionTemperature
+                                         // or conditions.temperature), or states two different ones
+    CurveFamilyMembersAmbiguous,         // two members of the family state the same temperature
+    CurveFamilyTemperatureOutsideRange,  // the request's junction temperature is outside the members' range
+    CurveFamilyMembersDoNotOverlap,      // the two neighbouring members share fewer than 2 x values' range
+    FitRangeNotCovered,                  // the forward curve does not cover the fit range [0.1 I, I]
+    PiecewiseLinearDiodeNotAvailable,    // the request asks PIECEWISE_LINEAR for a diode that has no forward curve
+                                         // to fit (an ideal / REQUIREMENTS diode, an optocoupler LED)
+    InvalidRequest                       // the lowering request is malformed (fields() names the request field)
 };
 
 // ── What a DATASHEET lowering decided, as data the caller reads (never a message) ─────────────────────
@@ -110,20 +135,52 @@ enum class CossChargeCoverage {
     UNKNOWN_BELOW_FIRST_POINT   // the charge on [0, firstCurveVoltage] is unknown; timing/ZVS results are flagged
 };
 
-// How Q(v) is continued below the curve's first voltage, down to the body diode's own clamp voltage (D39).
+// How Q(v) is continued below 0 V, down to the body diode's own clamp voltage v_min (D39, decision (d) 2026-12-08).
 enum class CossBelowZeroModel {
-    LINEAR_FIRST_SEGMENT        // the first curve segment's capacitance carried down to belowZeroVoltage
+    LINEAR_FIRST_SEGMENT,               // the curve starts at or above 0 V: its first segment's capacitance carried
+                                        // down from the first point to v_min
+    MEASURED_THEN_LINEAR_FIRST_SEGMENT, // the curve goes below 0 V but not down to v_min: the measured Q(v) down to
+                                        // its first point, the first segment's capacitance carried on to v_min
+    MEASURED                            // the curve reaches v_min or below: the measured Q(v) only, no extension
 };
 
-// Vf + Rd straight line fitted by ordinary least squares, V = forwardVoltage + resistance * I, over every point
-// of the curve (equal weights, residual in volts). currentMin/Max is the current range of the points.
+// Which curve a lowering used, out of what the record states.
+enum class CurveSource {
+    SINGLE_CURVE,         // the slot holds one curve: used as it is
+    FAMILY_MEMBER,        // the family member stated at the request's junction temperature
+    FAMILY_INTERPOLATED   // linear in temperature between the two neighbouring members
+};
+struct CurveSelection {
+    CurveSource source;
+    std::optional<double> temperature;             // SINGLE_CURVE: its stated temperature, if any; else the request's [degC]
+    std::optional<double> lowerMemberTemperature;  // FAMILY_INTERPOLATED: the neighbouring members [degC]
+    std::optional<double> upperMemberTemperature;
+};
+
+// The current that sets a diode's fit range [FIT_RANGE_LOW_FRACTION * I, I].
+enum class FitCurrentSource {
+    BODY_DIODE_CONTINUOUS_CURRENT,   // MOSFET: electrical.bodyDiodeContinuousCurrent (I_S)
+    FORWARD_CURRENT,                 // diode: electrical.forwardCurrent (I_F(AV), per diode)
+    RECTIFIED_OUTPUT_CURRENT         // bridge without forwardCurrent: electrical.rectifiedOutputCurrent, the current
+                                     // each conducting diode of the bridge carries
+};
+constexpr double FIT_RANGE_LOW_FRACTION = 0.1;   // the fit range starts at 0.1 * I (decision 2026-12-08)
+constexpr size_t FIT_RESAMPLE_POINTS    = 101;   // uniform samples in current over the fit range (both ends included)
+
+// Vf + Rd straight line, V = forwardVoltage + resistance * I, fitted by ordinary least squares over the curve resampled
+// at FIT_RESAMPLE_POINTS currents uniformly spaced on [currentMin, currentMax] = [0.1 * ratedCurrent, ratedCurrent]
+// (the curve linearly interpolated between its points); rmsResidual over those samples [V].
 struct LinearDiodeFit {
     double forwardVoltage;
     double resistance;
     double currentMin;
     double currentMax;
+    double ratedCurrent;
+    FitCurrentSource ratedCurrentSource;
     double rmsResidual;
-    size_t points;
+    size_t points;          // resampled points the line was fitted to (FIT_RESAMPLE_POINTS)
+    size_t curvePoints;     // points of the curve it was resampled from
+    CurveSelection curve;
 };
 
 struct CossLowering {
@@ -131,9 +188,10 @@ struct CossLowering {
     double firstCurveVoltage;        // the datasheet curve's first voltage [V]
     double lastCurveVoltage;         // its last voltage [V]: the model is undefined above it
     CossBelowZeroModel belowZeroModel;
-    double belowZeroVoltage;         // v_min = -(Vf + Rd * I_rated) of the part's own body diode [V]
-    double belowZeroCapacitance;     // C carried down from the first segment [F]
-    double ratedBodyDiodeCurrent;    // I_rated used for v_min: electrical.bodyDiodeContinuousCurrent [A]
+    double belowZeroVoltage;         // v_min = -(Vf + Rd * I_S) of the part's own body diode [V]
+    std::optional<double> belowZeroCapacitance;  // C carried down from the first segment [F] (absent for MEASURED)
+    double ratedBodyDiodeCurrent;    // I_S used for v_min: electrical.bodyDiodeContinuousCurrent [A]
+    CurveSelection curve;
 };
 
 // sas_lower: the leaf plus what the lowering decided. sas_to_cias(...) == sas_lower(...).leaf.
@@ -155,12 +213,52 @@ private:
     std::vector<std::string> fields_;
 };
 
+// ── The lowering request (decisions of 2026-12-08). Every field is stated by the caller; there is no default.
+
+// How a diode (a discrete diode, a MOSFET body diode) is modelled in the leaf.
+enum class DiodeModel {
+    PIECEWISE_LINEAR,   // the PEAS behavioral piecewiseLinearDiode atom {Vf, Rd, offState} (S10); what Shannon uses
+    SPICE_DIODE_CARD    // a SAS diode atom the CIAS emitter renders as a SPICE D card (one Vf point); what Kirchhoff uses
+};
+
+// What a PIECEWISE_LINEAR diode conducts while off (the S10 atom's offState).
+enum class DiodeOffStateKind { OPEN, PARALLEL_CONDUCTANCE };
+struct DiodeOffState {
+    DiodeOffStateKind kind;
+    std::optional<double> conductance;   // [S], > 0; stated for PARALLEL_CONDUCTANCE only
+    static DiodeOffState open() { return DiodeOffState{DiodeOffStateKind::OPEN, std::nullopt}; }
+    static DiodeOffState parallel_conductance(double g) { return DiodeOffState{DiodeOffStateKind::PARALLEL_CONDUCTANCE, g}; }
+};
+
+class SasLoweringRequest {
+public:
+    // junctionTemperature [degC]: the analysis junction temperature a curve family is lowered at.
+    static SasLoweringRequest piecewise_linear_diode(DiodeOffState offState, double junctionTemperature);
+    static SasLoweringRequest spice_diode_card(double junctionTemperature);
+    DiodeModel diodeModel() const { return diodeModel_; }
+    const DiodeOffState& offState() const;   // PIECEWISE_LINEAR only; throws InvalidRequest otherwise
+    double junctionTemperature() const { return junctionTemperature_; }
+private:
+    SasLoweringRequest(DiodeModel m, std::optional<DiodeOffState> o, double tj)
+        : diodeModel_(m), offState_(std::move(o)), junctionTemperature_(tj) {}
+    DiodeModel diodeModel_;
+    std::optional<DiodeOffState> offState_;
+    double junctionTemperature_;
+};
+
+// The request from JSON (bindings / WASM): {"diodeModel": "PIECEWISE_LINEAR" | "SPICE_DIODE_CARD",
+// "junctionTemperature": <degC>, "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}}
+// (offState for PIECEWISE_LINEAR only). Anything missing or malformed throws SasConversionError InvalidRequest.
+SasLoweringRequest request_from_json(const nlohmann::json& request);
+
 nlohmann::json sas_to_cias(const nlohmann::json& peas,
                            const PEAS::Fidelity& fidelity,
+                           const SasLoweringRequest& request,
                            const std::string& name = "semiconductor");
 
 SasLowering sas_lower(const nlohmann::json& peas,
                       const PEAS::Fidelity& fidelity,
+                      const SasLoweringRequest& request,
                       const std::string& name = "semiconductor");
 
 // The port names of the leaf sas_to_cias builds for this document (same dispatch).
