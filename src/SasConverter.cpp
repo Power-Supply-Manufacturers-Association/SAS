@@ -32,6 +32,7 @@ json pin_port_net(const std::string& net, const std::string& comp,
 }
 
 json make_diode_atom(const json& electrical);  // defined in the diode section below
+const json* datasheet_info(const json& dev);   // defined below
 
 // ── helpers shared by every leaf ──────────────────────────────────────────────────────
 
@@ -50,6 +51,89 @@ std::string join(const std::vector<std::string>& v) {
     std::string s;
     for (const auto& x : v) s += (s.empty() ? "" : ", ") + x;
     return s;
+}
+
+// ── DATASHEET curves (ABT #3021 WP0 A part 2) ─────────────────────────────────────────────────────────
+
+const std::string CURVES = "manufacturerInfo.datasheetInfo.curves.";
+
+// The refusal reasons of one curve slot.
+struct CurveReasons { SasErrorReason missing, family, invalid; };
+
+// One curve slot of a datasheetInfo: absent -> refused `missing`; a curve family (PEAS curveOrFamily array
+// branch) -> refused `family` (no schema field marks which member to use, so the lowering does not pick one);
+// a curve with unequal or short xData/yData or non-finite values -> refused `invalid`.
+struct XY { std::vector<double> x, y; };
+XY read_curve(const json& ds, const char* slot, const CurveReasons& r, const std::string& name) {
+    const std::string field = CURVES + slot;
+    if (!ds.contains("curves") || !ds.at("curves").is_object() || !ds.at("curves").contains(slot)
+        || ds.at("curves").at(slot).is_null())
+        fail(r.missing, {field}, "'" + name + "' states no " + field);
+    const json& c = ds.at("curves").at(slot);
+    if (c.is_array())
+        fail(r.family, {field}, "'" + name + "' states " + field + " as a family of " + std::to_string(c.size()) +
+             " curves; no schema field marks the member to lower, so none is picked");
+    if (!c.is_object() || !c.contains("xData") || !c.contains("yData") || !c.at("xData").is_array()
+        || !c.at("yData").is_array())
+        fail(r.invalid, {field}, "'" + name + "' " + field + " has no xData/yData arrays");
+    XY xy;
+    for (const auto& v : c.at("xData")) {
+        if (!v.is_number()) fail(r.invalid, {field}, "'" + name + "' " + field + " has a non-numeric xData entry");
+        xy.x.push_back(v.get<double>());
+    }
+    for (const auto& v : c.at("yData")) {
+        if (!v.is_number()) fail(r.invalid, {field}, "'" + name + "' " + field + " has a non-numeric yData entry");
+        xy.y.push_back(v.get<double>());
+    }
+    if (xy.x.size() != xy.y.size() || xy.x.size() < 2)
+        fail(r.invalid, {field}, "'" + name + "' " + field + " needs at least two (x, y) points of equal length (" +
+             std::to_string(xy.x.size()) + " x, " + std::to_string(xy.y.size()) + " y)");
+    for (size_t k = 0; k < xy.x.size(); ++k) {
+        if (!std::isfinite(xy.x[k]) || !std::isfinite(xy.y[k]))
+            fail(r.invalid, {field}, "'" + name + "' " + field + " point " + std::to_string(k) + " is not finite");
+        if (k > 0 && !(xy.x[k] > xy.x[k - 1]))
+            fail(r.invalid, {field}, "'" + name + "' " + field + " x values are not strictly ascending at point " +
+                 std::to_string(k));
+    }
+    return xy;
+}
+
+// Vf + Rd by ordinary least squares of V on I over every point (equal weights). Points must span two currents.
+LinearDiodeFit fit_vf_rd(const std::vector<double>& i, const std::vector<double>& v, const std::string& field,
+                         const std::string& name) {
+    const double n = static_cast<double>(i.size());
+    double si = 0, sv = 0, sii = 0, siv = 0;
+    for (size_t k = 0; k < i.size(); ++k) { si += i[k]; sv += v[k]; sii += i[k] * i[k]; siv += i[k] * v[k]; }
+    const double den = n * sii - si * si;
+    const double rd = (n * siv - si * sv) / den;
+    const double vf = (sv - rd * si) / n;
+    if (!std::isfinite(rd) || !std::isfinite(vf) || !(vf > 0.0) || !(rd > 0.0))
+        fail(SasErrorReason::DiodeFitNotPhysical, {field},
+             "'" + name + "' " + field + ": the least-squares Vf + Rd line has Vf = " + num(vf) + " V, Rd = " +
+             num(rd) + " Ohm (both must be > 0)");
+    double ss = 0;
+    for (size_t k = 0; k < i.size(); ++k) { const double e = v[k] - (vf + rd * i[k]); ss += e * e; }
+    return LinearDiodeFit{vf, rd, *std::min_element(i.begin(), i.end()), *std::max_element(i.begin(), i.end()),
+                          std::sqrt(ss / n), i.size()};
+}
+
+// The forward curve of a discrete diode (D11): I_F [A] -> V_F [V], currents > 0 and strictly ascending, V_F > 0.
+XY diode_forward_curve(const json& ds, const std::string& name) {
+    const CurveReasons r{SasErrorReason::DiodeCurveMissing, SasErrorReason::DiodeCurveFamilyNeedsSelection,
+                         SasErrorReason::DiodeCurveInvalid};
+    XY c = read_curve(ds, "forwardVoltageVsCurrent", r, name);
+    for (size_t k = 0; k < c.x.size(); ++k)
+        if (!(c.x[k] > 0.0) || !(c.y[k] > 0.0))
+            fail(r.invalid, {CURVES + "forwardVoltageVsCurrent"},
+                 "'" + name + "' forwardVoltageVsCurrent point " + std::to_string(k) + " has I_F or V_F <= 0");
+    return c;
+}
+
+json curve_json(const std::vector<double>& x, const std::vector<double>& y, const char* xl, const char* yl,
+                const json* conditions) {
+    json c{{"xLabel", xl}, {"xData", x}, {"yLabel", yl}, {"yData", y}};
+    if (conditions) c["conditions"] = *conditions;
+    return c;
 }
 
 
@@ -92,19 +176,85 @@ json make_mosfet_atom(double ron, double vth) {
     return atom;
 }
 
-// A parasitic capacitor atom for the MOSFET's Coss. CIAS now reads the value from
-// inputs.designRequirements.capacitance (the `capacitor` object is the empty discriminator it
-// dispatches on), matching CAS/RAS's ideal-passive leaf atoms.
-json make_cap_atom(double c) {
-    json atom;
-    atom["capacitor"] = json::object();
-    atom["inputs"]["designRequirements"]["capacitance"]["nominal"] = c;
-    return atom;
+// The PEAS behavioral piecewiseLinearCharge atom (PEAS peas.json, nature piecewiseLinearCharge; pins 1, 2).
+json make_pwl_charge_atom(const std::vector<std::pair<double, double>>& vq) {
+    json points = json::array();
+    for (const auto& [v, q] : vq) points.push_back(json{{"voltage", v}, {"charge", q}});
+    return json{{"behavioral", {{"nature", "piecewiseLinearCharge"}, {"points", points}}},
+                {"inputs", {{"designRequirements", json::object()}}}};
 }
 
-json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
-    std::optional<double> coss, bodyVf;
+// DATASHEET Coss and body diode of a MOSFET (see SasConverter.hpp). Fills out.coss / out.bodyDiode and returns
+// the two atoms (Coss, Dbody).
+std::pair<json, json> mosfet_parasitics(const json& ds, const std::string& name, SasLowering& out) {
+    // Coss curve: V_DS [V] -> C_oss [F]
+    const CurveReasons cr{SasErrorReason::CossCurveMissing, SasErrorReason::CossCurveFamilyNeedsSelection,
+                          SasErrorReason::CossCurveInvalid};
+    const std::string cossField = CURVES + "cossVsVds";
+    const XY coss = read_curve(ds, "cossVsVds", cr, name);
+    if (coss.x.front() < 0.0)
+        fail(SasErrorReason::CossCurveInvalid, {cossField},
+             "'" + name + "' cossVsVds starts at " + num(coss.x.front()) + " V, below 0 V");
+    if (coss.x.front() > 1.0)
+        fail(SasErrorReason::CossCurveStartsAbove1V, {cossField},
+             "'" + name + "' cossVsVds starts at " + num(coss.x.front()) + " V, above the 1 V limit (D10)");
+    for (size_t k = 0; k < coss.y.size(); ++k)
+        if (coss.y[k] < 0.0)
+            fail(SasErrorReason::CossCurveInvalid, {cossField},
+                 "'" + name + "' cossVsVds point " + std::to_string(k) + " has a negative capacitance");
+
+    // Body diode curve: V_SD [V] -> I_SD [A]
+    const CurveReasons br{SasErrorReason::BodyDiodeCurveMissing, SasErrorReason::BodyDiodeCurveFamilyNeedsSelection,
+                          SasErrorReason::BodyDiodeCurveInvalid};
+    const std::string bdField = CURVES + "bodyDiodeVf";
+    const XY bd = read_curve(ds, "bodyDiodeVf", br, name);
+    for (size_t k = 0; k < bd.y.size(); ++k)
+        if (!(bd.y[k] > 0.0) || !(bd.x[k] > 0.0))
+            fail(SasErrorReason::BodyDiodeCurveInvalid, {bdField},
+                 "'" + name + "' bodyDiodeVf point " + std::to_string(k) + " has V_SD or I_SD <= 0");
+    const std::string iratedField = "manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent";
+    const json& el = ds.at("electrical");
+    if (!el.contains("bodyDiodeContinuousCurrent") || !el.at("bodyDiodeContinuousCurrent").is_number())
+        fail(SasErrorReason::MissingField, {iratedField},
+             "'" + name + "' states no electrical.bodyDiodeContinuousCurrent, the I_rated of v_min = -(Vf + Rd*I_rated)");
+    const double iRated = el.at("bodyDiodeContinuousCurrent").get<double>();
+    if (!(iRated > 0.0) || !std::isfinite(iRated))
+        fail(SasErrorReason::MissingField, {iratedField},
+             "'" + name + "' electrical.bodyDiodeContinuousCurrent is not a positive current");
+    const LinearDiodeFit fit = fit_vf_rd(bd.y, bd.x, bdField, name);
+    const double vClamp = fit.forwardVoltage + fit.resistance * iRated;
+
+    // Q(v) at the curve's own voltages, trapezoidal; then the D39 breakpoint below.
+    std::vector<std::pair<double, double>> vq;
+    vq.reserve(coss.x.size() + 1);
+    double q = 0.0;
+    const double c0 = 0.5 * (coss.y[0] + coss.y[1]);   // the first segment's capacitance
+    const double vMin = -vClamp;
+    vq.emplace_back(vMin, -c0 * (coss.x[0] - vMin));     // Q(v_1) = 0
+    for (size_t k = 0; k < coss.x.size(); ++k) {
+        if (k > 0) q += 0.5 * (coss.y[k - 1] + coss.y[k]) * (coss.x[k] - coss.x[k - 1]);
+        vq.emplace_back(coss.x[k], q);
+    }
+    out.coss = CossLowering{coss.x.front() == 0.0 ? CossChargeCoverage::FROM_ZERO
+                                                  : CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT,
+                            coss.x.front(), coss.x.back(), CossBelowZeroModel::LINEAR_FIRST_SEGMENT, vMin, c0, iRated};
+    out.bodyDiode = fit;
+
+    // The body diode atom: the fitted line at I_rated (the point v_min is built from), and the curve itself.
+    json bel;
+    bel["forwardVoltage"] = vClamp;
+    bel["forwardVoltageAt"] = iRated;
+    json dbody = make_diode_atom(bel);
+    const json& bdc = ds.at("curves").at("bodyDiodeVf");
+    dbody["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["curves"]["forwardVoltageVsCurrent"] =
+        curve_json(bd.y, bd.x, "Forward current [A]", "Forward voltage [V]",
+                   bdc.contains("conditions") ? &bdc.at("conditions") : nullptr);
+    return {make_pwl_charge_atom(vq), dbody};
+}
+
+json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name, SasLowering& out) {
     json switchAtom;
+    std::optional<std::pair<json, json>> parasitics;   // (Coss, Dbody) atoms of a real part
     if (fidelity.is_real()) {
         auto mosfet = peas.at("semiconductor").at("mosfet").get<Mosfet>();
         // manufacturerInfo is optional in the schema (seed parts have none); a REAL part must carry it.
@@ -129,11 +279,8 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
         } else {
             vth = PEAS::resolve_dimensional_values(elec.get_gate_threshold_voltage());
         }
-        if (elec.get_output_capacitance()) coss = *elec.get_output_capacitance();
-        // bodyDiodeForwardVoltage is a plain number (typical) or a dimensionWithTolerance (SAS b0e028b).
-        if (const auto& bv = elec.get_body_diode_forward_voltage())
-            bodyVf = std::visit([](const auto& v) { return PEAS::resolve_dimensional_values(v); }, *bv);
         switchAtom = make_mosfet_atom(ron, vth);
+        parasitics = mosfet_parasitics(*datasheet_info(peas.at("semiconductor").at("mosfet")), name, out);
     } else {
         switchAtom = seed_atom(peas, "mosfet", name);   // ideal: the requirements seed
     }
@@ -146,14 +293,11 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
     // drain-source. The assembler inlines this multi-atom equivalent circuit into the stage subckt.
     json drainEps  = json::array({json{{"component", "Q"}, {"pin", "drain"}},  json{{"port", "drain"}}});
     json sourceEps = json::array({json{{"component", "Q"}, {"pin", "source"}}, json{{"port", "source"}}});
-    if (coss) {
-        components.push_back(json{{"name", "Coss"}, {"data", make_cap_atom(*coss)}});
+    if (parasitics) {
+        components.push_back(json{{"name", "Coss"}, {"data", parasitics->first}});
         drainEps.push_back(json{{"component", "Coss"}, {"pin", "1"}});
         sourceEps.push_back(json{{"component", "Coss"}, {"pin", "2"}});
-    }
-    if (bodyVf) {
-        json el; el["forwardVoltage"] = *bodyVf;
-        components.push_back(json{{"name", "Dbody"}, {"data", make_diode_atom(el)}});
+        components.push_back(json{{"name", "Dbody"}, {"data", parasitics->second}});
         drainEps.push_back(json{{"component", "Dbody"}, {"pin", "cathode"}});   // body diode S->D
         sourceEps.push_back(json{{"component", "Dbody"}, {"pin", "anode"}});
     }
@@ -183,7 +327,15 @@ json make_diode_atom(const json& electrical) {
     return atom;
 }
 
-json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
+// D11: a DATASHEET diode needs its V_F(I_F) curve. Fits Vf + Rd into out.diode and returns the curve as the diode
+// atom carries it (datasheetInfo.curves.forwardVoltageVsCurrent, as the record states it).
+json diode_curve_for_atom(const json& ds, const std::string& name, SasLowering& out) {
+    const XY c = diode_forward_curve(ds, name);
+    out.diode = fit_vf_rd(c.x, c.y, CURVES + "forwardVoltageVsCurrent", name);
+    return ds.at("curves").at("forwardVoltageVsCurrent");
+}
+
+json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name, SasLowering& out) {
     json atom;
     if (fidelity.is_real()) {
         auto diode = peas.at("semiconductor").at("diode").get<Diode>();   // validate structure
@@ -204,6 +356,8 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::str
         // Carry the datasheet electrical block forward (Vf, Vf@I, junctionCapacitance, trr, BV, ...).
         atom = make_diode_atom(peas.at("semiconductor").at("diode").at("manufacturerInfo")
                                    .at("datasheetInfo").at("electrical"));
+        atom["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["curves"]["forwardVoltageVsCurrent"] =
+            diode_curve_for_atom(*datasheet_info(peas.at("semiconductor").at("diode")), name, out);
     } else {
         // The requirements seed. A diode that is not selected yet may state the junction capacitance it is
         // designed with (inputs.designRequirements.junctionCapacitance at junctionCapacitanceVr); the seed
@@ -335,12 +489,13 @@ const MultiDiodeTopology& multi_diode_topology(const json& diode, const std::str
     return t;
 }
 
-json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
+json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name, SasLowering& out) {
     const json& diode = peas.at("semiconductor").at("diode");
     const MultiDiodeTopology& t = multi_diode_topology(diode, name);
     // The per-diode electrical block: the record's (it describes ONE diode of the package, per the
     // schema), or none for the ideal leaf. The count is the leaf's structure, not an atom field.
     json electrical;   // real: the per-diode datasheet block; ideal: none (each diode is a seed_atom)
+    std::optional<json> curve;
     if (fidelity.is_real()) {
         diode.get<Diode>();   // validate structure
         const json& ds = *datasheet_info(diode);
@@ -352,13 +507,17 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const st
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");
         electrical.erase("numberOfElements");
+        // The package-level curve describes one diode, as the electrical block does.
+        curve = diode_curve_for_atom(ds, name, out);
     }
+    json diodeAtom = make_diode_atom(electrical);
+    if (curve)
+        diodeAtom["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["curves"]["forwardVoltageVsCurrent"] = *curve;
     json components = json::array();
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> netEps;
     for (const auto& d : t.diodes) {
         components.push_back(json{{"name", d.atom},
-                                  {"data", fidelity.is_real() ? make_diode_atom(electrical)
-                                                              : seed_atom(peas, "diode", name)}});
+                                  {"data", fidelity.is_real() ? diodeAtom : seed_atom(peas, "diode", name)}});
         netEps[d.anode].push_back({d.atom, "anode"});
         netEps[d.cathode].push_back({d.atom, "cathode"});
     }
@@ -493,20 +652,27 @@ json optocoupler_leaf(const json& peas, const PEAS::Fidelity& fidelity, const st
 
 } // namespace
 
-json sas_to_cias(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
+SasLowering sas_lower(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
     if (fidelity.origin == PEAS::Fidelity::Origin::MKF_MODEL)
         fail(SasErrorReason::OriginNotSupported, {}, "MKF_MODEL origin is only valid for MAS (magnetic)");
     if (!peas.contains("semiconductor"))
         fail(SasErrorReason::MissingField, {"semiconductor"}, "not a semiconductor PEAS document");
     const auto& semi = peas.at("semiconductor");
-    if (semi.contains("mosfet")) return mosfet_leaf(peas, fidelity, name);
-    if (semi.contains("diode"))
-        return is_multi_diode(semi.at("diode")) ? multi_diode_leaf(peas, fidelity, name)
-                                                : diode_leaf(peas, fidelity, name);
-    if (semi.contains("bjt"))         return bjt_leaf(peas, fidelity, name);
-    if (semi.contains("optocoupler")) return optocoupler_leaf(peas, fidelity, name);
-    fail(SasErrorReason::UnsupportedConfiguration, {},
-         "only mosfet/diode/bjt/optocoupler are lowered (igbt = Phase 3; module lowering not implemented)");
+    SasLowering out;
+    if (semi.contains("mosfet")) out.leaf = mosfet_leaf(peas, fidelity, name, out);
+    else if (semi.contains("diode"))
+        out.leaf = is_multi_diode(semi.at("diode")) ? multi_diode_leaf(peas, fidelity, name, out)
+                                                    : diode_leaf(peas, fidelity, name, out);
+    else if (semi.contains("bjt"))         out.leaf = bjt_leaf(peas, fidelity, name);
+    else if (semi.contains("optocoupler")) out.leaf = optocoupler_leaf(peas, fidelity, name);
+    else
+        fail(SasErrorReason::UnsupportedConfiguration, {},
+             "only mosfet/diode/bjt/optocoupler are lowered (igbt = Phase 3; module lowering not implemented)");
+    return out;
+}
+
+json sas_to_cias(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
+    return sas_lower(peas, fidelity, name).leaf;
 }
 
 std::vector<std::string> leaf_ports(const json& peas) {
