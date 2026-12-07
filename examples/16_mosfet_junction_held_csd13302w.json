@@ -120,9 +120,35 @@
             "verification": "valuesReadFromSource",
             "verificationDate": "2026-10-18",
             "verificationMethod": "Absolute maximum ratings under 'T_A = 25 C'; no T_C rating printed. I_D 1.6 A carries footnote (1) 'Device Operating at a temperature of 105 C' and no mounting note. P_D 1.8 W carries footnote (3) 'Max Cu Typ R_thJA = 70 C/W', the Thermal Information row whose note is the 1 in2 2 oz Cu mounting; R_thJA printed typical only (70 and 275 C/W). I_DM 29 A at min Cu, pulse <= 100 us, duty <= 1 %. R_DS(on) max at V_GS 4.5 V, I_D 1 A; capacitances, charges and switching times typical at V_DS 6 V; V_SD, Q_rr, t_rr typical at I_S 1 A; package 1.00 +0/-0.10 mm square, 0.62 mm max height, pin configuration table A1 gate, A2 source, B1/B2 drain"
+          },
+          {
+            "source": "manufacturerParametric",
+            "sourceName": "Texas Instruments parametric search (result list)",
+            "sourceUrl": "https://www.ti.com/selectionmodel/api/gpn/result-list?destinationId=1647&destinationType=GPT&mode=parametric&locale=en-US",
+            "retrievedDate": "2026-12-06",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-06",
+            "verificationMethod": "TI \"Approx. price\" column: USD 0.077 per unit at 1ku (1000 units), the maker's own list price.",
+            "fields": [
+              "distributorsInfo.priceBreaks"
+            ]
           }
         ]
       }
-    }
+    },
+    "distributorsInfo": [
+      {
+        "name": "Texas Instruments",
+        "link": "https://www.ti.com/product/CSD13302W",
+        "priceBreaks": [
+          {
+            "quantity": 1000,
+            "unitPrice": 0.077,
+            "currency": "USD"
+          }
+        ],
+        "updatedAt": "2026-12-06"
+      }
+    ]
   }
 }

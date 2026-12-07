@@ -1717,6 +1717,11 @@ def test_gate_plateau_and_rg_full_set_valid(sas_validator, mosfet_doc):
     assert_valid(sas_validator, _gate(mosfet_doc, GATE_FULL_SET))
 
 
+def test_distributor_price_breaks_example_valid(sas_validator):
+    # CSD13302W: TI "Approx. price" USD 0.077 at 1ku (2026-12-06).
+    assert_valid(sas_validator, _load(EXAMPLES_DIR / "16_mosfet_junction_held_csd13302w.json"))
+
+
 def test_gate_plateau_p_channel_alone_valid(sas_validator, mosfet_doc):
     assert_valid(sas_validator, _gate(mosfet_doc, {"gatePlateauVoltage": -2.9}))
 
