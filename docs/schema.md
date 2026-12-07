@@ -624,7 +624,7 @@ sheet plots the characteristic at several conditions (e.g. `rdsOnVsId` at severa
 | `cossVsVds` | V_DS (V) | C_oss (F) | Output capacitance vs drain-source voltage |
 | `crssVsVds` | V_DS (V) | C_rss (F) | Reverse transfer capacitance vs V_DS |
 | `gateCharge` | Q_g (C) | V_GS (V) | Gate voltage vs gate charge |
-| `bodyDiodeVf` | V_SD (V) | I_SD (A) | Body diode forward voltage vs current |
+| `bodyDiodeVf` | I_SD (A) | V_SD (V) | Body diode forward voltage vs current |
 | `soa` | V_DS (V) | I_D (A) | Safe Operating Area boundary |
 | `thermalImpedance` | pulse width (s) | Z_th(j-c) (K/W) | Transient thermal impedance |
 
