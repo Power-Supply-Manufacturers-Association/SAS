@@ -36,12 +36,12 @@
 
 namespace SAS {
 
-// ── DIDEAL (MKF) ideal-rectifier reference — THE single source of truth for the ideal diode's forward
-// characteristic. sas_to_cias stamps the ideal diode leaf with forwardVoltage = IDEAL_DIODE_VF_REF, and the
-// CIAS emitter back-solves the ngspice model as IS = I_ref·exp(-Vf_ref/Vt). So the emitted diode's drop is
-// EXACTLY Vf(I) = IDEAL_DIODE_VF_REF + Vt·ln(I/I_ref). Any consumer that must COMPENSATE for this drop at
-// design time (a converter sizing its turns ratio, etc.) must use ideal_diode_drop(I) below — so the
-// design-time compensation and the emitted model can never drift apart. ──
+// ── DIDEAL (MKF) ideal-rectifier reference — the ideal diode's forward characteristic for design-time
+// compensation. sas_to_cias lowers an ideal diode to its requirements seed (no electrical block), which the
+// CIAS emitter realizes as MKF's DIDEAL, IS = 1e-14 A, i.e. Vf(1 A) = Vt·ln(1e14) = 0.833370 V. These
+// constants (IS = I_ref·exp(-Vf_ref/Vt) = 9.989e-15 A) agree with it to 30 µV in the drop. Any consumer
+// that must COMPENSATE for the ideal drop at design time (a converter sizing its turns ratio, etc.) uses
+// ideal_diode_drop(I) below. ──
 constexpr double IDEAL_DIODE_VF_REF = 0.8334;    // forward drop at the reference current (-> IS=1e-14 @ 1 A)
 constexpr double IDEAL_DIODE_I_REF  = 1.0;       // reference current the drop is rated at [A]
 constexpr double IDEAL_DIODE_VT     = 0.025852;  // thermal voltage kT/q (ngspice 27 °C default == CIAS Vt)

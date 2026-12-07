@@ -1,6 +1,8 @@
 // Minimal dependency-free unit tests for sas_to_cias.
 #include "SasConverter.hpp"
 #include "Fidelity.hpp"
+#include "CiasConverter.hpp"          // sibling CIAS: the leaves' real consumer (test-only dependency)
+#include "CiasCircuitConverter.hpp"
 #include <nlohmann/json.hpp>
 #include <iostream>
 #include <optional>
@@ -21,6 +23,18 @@ static double mosfet_vth(const json& leaf) {
     return leaf.at("components").at(0).at("data").at("semiconductor").at("mosfet")
                .at("manufacturerInfo").at("datasheetInfo").at("electrical")
                .at("gateThresholdVoltage").at("nominal").get<double>();
+}
+// The ngspice subckt the CIAS emitter renders for a leaf: an ideal (REQUIREMENTS) atom is a requirements
+// seed with no electrical block, so its ideal values exist only in what CIAS emits from it.
+static std::string emitted(const json& leaf) {
+    json brick = leaf;
+    if (!brick.contains("name") || brick.at("name").get<std::string>().empty()) brick["name"] = "leaf";
+    return CIAS::CiasCircuitConverter().to_subckt(CIAS::CiasCircuit::from_json(brick));
+}
+static bool emits(const json& leaf, const std::string& card) {
+    const std::string sub = emitted(leaf);
+    INFO("emitted subckt:\n" << sub);
+    return sub.find(card) != std::string::npos;
 }
 static double diode_vf(const json& leaf) {
     return leaf.at("components").at(0).at("data").at("semiconductor").at("diode")
@@ -47,9 +61,10 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     json mleafStored = SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET, true));
     CHECK_MSG(mosfet_vth(mleafStored) == 3.5, "mosfet real+allowStored: Vth from modelParams.vto (3.5)");
 
-    // ideal mosfet -> default ideal switch
+    // ideal mosfet -> the ideal switch (the atom is the requirements seed; CIAS realizes it as MKF SW1)
     json mleafIdeal = SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::REQUIREMENTS));
-    CHECK_MSG(mosfet_ron(mleafIdeal) == 0.01, "mosfet ideal: Ron = ideal default (10m, = MKF SW1 RON)");
+    CHECK_MSG(emits(mleafIdeal, "SW(Vt=2.5 Vh=0.5 Ron=0.01 Roff=1e6)"),
+              "mosfet ideal: Ron = 10m, Vt = 2.5 (= MKF SW1)");
 
     // --- diode, real ---
     json diodeDoc = json::parse(R"({
@@ -62,7 +77,7 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     CHECK_MSG(diode_vf(dleaf) == 1.5, "diode real: Vf from electrical (1.5)");
 
     json dleafIdeal = SAS::sas_to_cias(diodeDoc, Fidelity(Fidelity::Origin::REQUIREMENTS));
-    CHECK_MSG(diode_vf(dleafIdeal) == 0.8334, "diode ideal: Vf = ideal default (0.8334 -> IS=1e-14, = MKF DIDEAL)");
+    CHECK_MSG(emits(dleafIdeal, "D(IS=1e-14 N=1 RS=1e-6)"), "diode ideal: IS=1e-14 (= MKF DIDEAL)");
 
     // --- MKF_MODEL throws ---
     bool threw = false;
@@ -73,7 +88,8 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
 
 TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real one does not", "[sas][diode][cj]") {
     // A not-yet-selected diode states the C_j it is designed with in its design requirements. The ideal
-    // atom keeps the ideal forward characteristic and carries the inputs, so CIAS emits that C_j.
+    // atom is the requirements seed (ideal forward characteristic) and carries the inputs, so CIAS emits
+    // that C_j.
     json seed = json::parse(R"({
         "semiconductor": { "diode": {} },
         "inputs": { "designRequirements": { "deviceType": "diode", "ratedReverseVoltage": 600,
@@ -81,18 +97,19 @@ TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real 
     })");
     json ideal = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS));
     const json& atom = ideal.at("components").at(0).at("data");
-    CHECK(diode_vf(ideal) == 0.8334);
-    CHECK_FALSE(atom.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
-                    .at("electrical").contains("junctionCapacitance"));
+    CHECK(emits(ideal, "D(IS=1e-14 N=1 RS=1e-6 CJO="));
+    CHECK_FALSE(atom.at("semiconductor").at("diode").contains("manufacturerInfo"));
     REQUIRE(atom.contains("inputs"));
     CHECK(atom.at("inputs").at("designRequirements").at("junctionCapacitance") == 1e-10);
     CHECK(atom.at("inputs").at("designRequirements").at("junctionCapacitanceVr") == 10);
 
-    // No requirement C_j: the ideal atom is unchanged (no inputs).
+    // No requirement C_j: the seed still carries the document's inputs (peas.json requires them), and
+    // the ideal model has no junction capacitance.
     seed["inputs"]["designRequirements"].erase("junctionCapacitance");
     seed["inputs"]["designRequirements"].erase("junctionCapacitanceVr");
-    CHECK_FALSE(SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS))
-                    .at("components").at(0).at("data").contains("inputs"));
+    const json noCj = SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS));
+    CHECK(noCj.at("components").at(0).at("data").at("inputs") == seed.at("inputs"));
+    CHECK(emits(noCj, "D(IS=1e-14 N=1 RS=1e-6)"));
 
     // A real part: its datasheet alone, the requirement is not carried.
     json real = json::parse(R"({
@@ -146,7 +163,7 @@ TEST_CASE("SAS real MOSFET without package-level electrical is refused, not gues
     CHECK_MSG(what.find("no package-level electrical") != std::string::npos, "the message names the gap: " << what);
     // ideal fidelity never reads the datasheet, so it still converts
     json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS));
-    CHECK_MSG(mosfet_ron(ideal) == 0.01, "ideal fidelity unaffected");
+    CHECK_MSG(emits(ideal, "Ron=0.01"), "ideal fidelity unaffected");
 }
 
 TEST_CASE("SAS BJT, per-die or without h_FE, throws a typed error", "[sas][bjt]") {
@@ -291,8 +308,8 @@ TEST_CASE("SAS commonCathode dual VS-30CPQ060 -> two diode atoms on anode1/anode
     // ideal fidelity keeps the package wiring, idealises the values
     json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS));
     CHECK(ideal.at("components").size() == 2);
-    CHECK(atom_of(ideal, "D1").at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
-              .at("electrical").at("forwardVoltage") == SAS::IDEAL_DIODE_VF_REF);
+    CHECK_FALSE(atom_of(ideal, "D1").at("semiconductor").at("diode").contains("manufacturerInfo"));
+    CHECK(emits(ideal, "D(IS=1e-14 N=1 RS=1e-6)"));
 }
 
 TEST_CASE("SAS commonCathode pin numbers map through mechanical.pinout, strictly", "[sas][diode][pinout][abt2705]") {
@@ -488,4 +505,63 @@ TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][
     auto e5 = catch_error([&] { SAS::sas_to_cias(noVf, Fidelity(Fidelity::Origin::DATASHEET)); });
     CHECK(reason_of(e5) == R::MissingField);
     CHECK(fields_of(e5) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"});
+}
+
+// ABT #3046: every leaf lowered at REQUIREMENTS is made of valid PEAS atoms. The ideal switch and diode
+// atoms used to carry a fabricated datasheet part (manufacturerInfo "ideal", partial electrical, no
+// inputs): not valid PEAS (peas.json requires inputs; SAS requires drainSourceVoltage etc. once
+// manufacturerInfo is present), and CIAS's validate_cias_structure refused the leaf ("has no inputs").
+TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sas][requirements][abt3046]") {
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    const std::vector<std::pair<std::string, json>> docs = {
+        {"switch seed", json::parse(R"({"semiconductor":{"mosfet":{}},
+                                        "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
+        {"diode seed", json::parse(R"({"semiconductor":{"diode":{}},
+                                       "inputs":{"designRequirements":{"deviceType":"diode",
+                                           "junctionCapacitance":1e-10,"junctionCapacitanceVr":10}}})")},
+        {"bare switch (no inputs)", json::parse(R"({"semiconductor":{"mosfet":{}}})")},
+        {"bare diode (no inputs)", json::parse(R"({"semiconductor":{"diode":{}}})")},
+        {"bound MOSFET rendered ideal", json::parse(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{
+            "name":"Infineon","datasheetInfo":{"part":{"partNumber":"IPW60R070","technology":"Si"},
+            "electrical":{"drainSourceVoltage":650,"onResistance":0.07,"continuousDrainCurrent":30,
+                "gateThresholdVoltage":{"nominal":3.0},"totalGateCharge":1.5e-7,"outputCapacitance":1e-10,
+                "bodyDiodeForwardVoltage":0.9}}}}},
+            "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
+        {"commonCathode dual", json::parse(kVS30CPQ060)},
+        {"bridge", json::parse(kGBU4K)},
+        {"bjt seed", json::parse(R"({"semiconductor":{"bjt":{}},"inputs":{"designRequirements":{
+            "deviceType":"bjt","polarity":"pnp","minimumDcCurrentGain":80}}})")},
+    };
+    for (const auto& [label, doc] : docs) {
+        INFO(label);
+        const json leaf = SAS::sas_to_cias(doc, ideal, "U1");
+        const auto problems = CIAS::validate_cias_structure(CIAS::CiasCircuit::from_json(leaf));
+        std::string why;
+        for (const auto& p : problems) why += p + "; ";
+        INFO(why);
+        CHECK(problems.empty());
+        for (const auto& c : leaf.at("components")) {
+            INFO("atom " << c.at("name"));
+            const json& d = c.at("data");
+            REQUIRE(d.contains("inputs"));
+            CHECK(d.at("inputs").at("designRequirements").contains("deviceType"));
+            // A requirements seed: the empty discriminator body, no fabricated part data.
+            for (const auto& [kind, body] : d.at("semiconductor").items()) CHECK(body == json::object());
+            if (doc.contains("inputs")) CHECK(d.at("inputs") == doc.at("inputs"));
+            else CHECK(d.at("inputs") == json{{"designRequirements", {{"deviceType",
+                                                   d.at("semiconductor").begin().key()}}}});
+        }
+        CHECK_NOTHROW(emitted(leaf));
+    }
+
+    // Inputs without a usable designRequirements are refused with the field named, not patched.
+    using R = SAS::SasErrorReason;
+    const json noDr = json::parse(R"({"semiconductor":{"mosfet":{}},"inputs":{}})");
+    auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noDr, ideal); });
+    CHECK(e1.reason() == R::MissingField);
+    CHECK(e1.fields() == std::vector<std::string>{"inputs.designRequirements"});
+    const json noType = json::parse(R"({"semiconductor":{"diode":{}},"inputs":{"designRequirements":{}}})");
+    auto e2 = expect_sas_error([&] { SAS::sas_to_cias(noType, ideal); });
+    CHECK(e2.reason() == R::MissingField);
+    CHECK(e2.fields() == std::vector<std::string>{"inputs.designRequirements.deviceType"});
 }

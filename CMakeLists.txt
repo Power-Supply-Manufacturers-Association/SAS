@@ -82,8 +82,16 @@ if (NOT EMSCRIPTEN)
         FetchContent_Declare(Catch2
             GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG v3.8.1)
         FetchContent_MakeAvailable(Catch2)
+        # The sibling CIAS library, test-only: the leaves are checked against their real consumer
+        # (validate_cias_structure + netlist emission), not just their JSON shape. Same pattern as CTAS.
+        if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../CIAS/CMakeLists.txt")
+            message(FATAL_ERROR "CIAS sibling repo not found next to SAS — the PSMA workspace layout is required for sas_tests")
+        endif()
+        set(CIAS_BUILD_PYBIND OFF CACHE BOOL "" FORCE)
+        set(CIAS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../CIAS" cias)
         add_executable(sas_tests tests/test_sas.cpp)
-        target_link_libraries(sas_tests PRIVATE SAS Catch2::Catch2WithMain)
+        target_link_libraries(sas_tests PRIVATE SAS CIAS Catch2::Catch2WithMain)
         add_test(NAME sas_tests COMMAND sas_tests)
     endif()
 

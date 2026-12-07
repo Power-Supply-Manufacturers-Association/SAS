@@ -16,18 +16,12 @@ using nlohmann::json;
 
 namespace {
 
-// Idealized switch/diode modeling constants (used for the REQUIREMENTS/ideal origin — these are
-// the *definition* of an ideal device, not data fallbacks).
-//
-// These are pinned to MKF's ideal converter models so a Kirchhoff simulation reproduces MKF's
-// design+simulation with ideal components (see Kirchhoff/tests/test_mkf_equivalence.cpp):
+// The ideal (REQUIREMENTS) switch and diode are PEAS requirements seeds (seed_atom below). They carry
+// no electrical block; the CIAS emitter realizes a seed switch as MKF's ideal switch and a seed diode
+// as MKF's ideal diode, so a Kirchhoff simulation reproduces MKF's design+simulation with ideal
+// components (see Kirchhoff/tests/test_mkf_equivalence.cpp):
 //   MKF switch  : `.model SW1 SW VT=2.5 VH=0.5 RON=0.01 ROFF=1e6`
 //   MKF diode   : `.model DIDEAL D(IS=1e-14 RS=1e-6)`
-// The diode is parameterized here by forward voltage; the CIAS converter maps it to the
-// ngspice saturation current IS = exp(-Vf/Vt) with Vt = 0.025852 V (ngspice 27 °C default),
-// so Vf = 0.8334 V yields IS = 1e-14 — identical to MKF's DIDEAL.
-constexpr double IDEAL_SW_RON  = 0.01;     // ohm  (MKF SW1 RON)
-constexpr double IDEAL_SW_VTH  = 2.5;      // V    (MKF SW1 VT; gate threshold of the modeled switch)
 
 json pin_port_net(const std::string& net, const std::string& comp,
                   const std::string& pin, const std::string& port) {
@@ -59,7 +53,31 @@ std::string join(const std::vector<std::string>& v) {
 }
 
 
-// --- MOSFET: switch leaf carrying onResistance + gateThresholdVoltage ---
+// The atom of an ideal (REQUIREMENTS) switch or diode: the PEAS requirements seed of the device, i.e. the
+// empty discriminator body (`semiconductor.<kind>: {}`, the SAS seed branch) plus inputs.designRequirements,
+// which peas.json requires of every PEAS document. Same pattern as CAS/RAS's ideal passive atoms. It carries
+// no fabricated part data: no manufacturerInfo, no datasheet ratings. The document's own inputs are carried
+// as they are (an ideal diode's design junction capacitance among them); a document without inputs states
+// no requirement beyond the device type, which its discriminator names.
+json seed_atom(const json& peas, const char* kind, const std::string& name) {
+    json atom;
+    atom["semiconductor"][kind] = json::object();
+    if (peas.contains("inputs")) {
+        const json& in = peas.at("inputs");
+        if (!in.is_object() || !in.contains("designRequirements") || !in.at("designRequirements").is_object())
+            fail(SasErrorReason::MissingField, {"inputs.designRequirements"},
+                 std::string(kind) + " '" + name + "': inputs has no designRequirements object");
+        if (!in.at("designRequirements").contains("deviceType"))
+            fail(SasErrorReason::MissingField, {"inputs.designRequirements.deviceType"},
+                 std::string(kind) + " '" + name + "': inputs.designRequirements has no deviceType");
+        atom["inputs"] = in;
+    } else {
+        atom["inputs"]["designRequirements"]["deviceType"] = kind;
+    }
+    return atom;
+}
+
+// --- MOSFET (real): switch atom carrying the part's onResistance + gateThresholdVoltage ---
 json make_mosfet_atom(double ron, double vth) {
     json electrical;
     electrical["onResistance"] = ron;
@@ -85,8 +103,8 @@ json make_cap_atom(double c) {
 }
 
 json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
-    double ron = IDEAL_SW_RON, vth = IDEAL_SW_VTH;
     std::optional<double> coss, bodyVf;
+    json switchAtom;
     if (fidelity.is_real()) {
         auto mosfet = peas.at("semiconductor").at("mosfet").get<Mosfet>();
         // manufacturerInfo is optional in the schema (seed parts have none); a REAL part must carry it.
@@ -102,7 +120,8 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
                  "(a multi-die package carries per-die electricals in dies[]); a single-switch "
                  "leaf needs one switch's values");
         const auto& elec = *elecOpt;
-        ron = elec.get_on_resistance();
+        const double ron = elec.get_on_resistance();
+        double vth;
         if (fidelity.allowStoredModelParams) {
             auto mp = mfg->get_datasheet_info().get_model_params();
             if (mp && mp->get_vto()) vth = *mp->get_vto();
@@ -114,11 +133,14 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
         // bodyDiodeForwardVoltage is a plain number (typical) or a dimensionWithTolerance (SAS b0e028b).
         if (const auto& bv = elec.get_body_diode_forward_voltage())
             bodyVf = std::visit([](const auto& v) { return PEAS::resolve_dimensional_values(v); }, *bv);
+        switchAtom = make_mosfet_atom(ron, vth);
+    } else {
+        switchAtom = seed_atom(peas, "mosfet", name);   // ideal: the requirements seed
     }
 
     json ports = json::array();
     for (auto p : {"drain", "gate", "source"}) ports.push_back(json{{"name", p}});
-    json components = json::array({json{{"name", "Q"}, {"data", make_mosfet_atom(ron, vth)}}});
+    json components = json::array({json{{"name", "Q"}, {"data", switchAtom}}});
 
     // The switch, plus (for a real part) its output capacitance Coss and body diode, all sit across
     // drain-source. The assembler inlines this multi-atom equivalent circuit into the stage subckt.
@@ -149,8 +171,8 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
     return leaf;
 }
 
-// --- DIODE: diode leaf carrying the (ideal or datasheet) electrical block. The CIAS converter builds
-// the ngspice .model D() from it: IS from Vf@I, plus CJO/TT/BV for a real part. ---
+// --- DIODE: a real diode atom carries the datasheet electrical block; the CIAS converter builds the
+// ngspice .model D() from it (IS from Vf@I, plus CJO/TT/BV). An ideal diode is a seed_atom. ---
 json make_diode_atom(const json& electrical) {
     json atom;
     auto& mfg = atom["semiconductor"]["diode"]["manufacturerInfo"];
@@ -162,7 +184,7 @@ json make_diode_atom(const json& electrical) {
 }
 
 json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
-    json electrical;
+    json atom;
     if (fidelity.is_real()) {
         auto diode = peas.at("semiconductor").at("diode").get<Diode>();   // validate structure
         const auto& mfg = diode.get_manufacturer_info();
@@ -180,20 +202,15 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::str
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");
         // Carry the datasheet electrical block forward (Vf, Vf@I, junctionCapacitance, trr, BV, ...).
-        electrical = peas.at("semiconductor").at("diode").at("manufacturerInfo")
-                         .at("datasheetInfo").at("electrical");
+        atom = make_diode_atom(peas.at("semiconductor").at("diode").at("manufacturerInfo")
+                                   .at("datasheetInfo").at("electrical"));
     } else {
-        electrical["forwardVoltage"] = IDEAL_DIODE_VF_REF;   // single source: SasConverter.hpp   // ideal: IS=1e-14 at 1 A (matches MKF DIDEAL)
+        // The requirements seed. A diode that is not selected yet may state the junction capacitance it is
+        // designed with (inputs.designRequirements.junctionCapacitance at junctionCapacitanceVr); the seed
+        // carries the document's inputs, so the CIAS emitter puts that capacitance on the ideal .model card.
+        // A real part is described by its datasheet alone (its electrical.junctionCapacitance, above).
+        atom = seed_atom(peas, "diode", name);
     }
-    json atom = make_diode_atom(electrical);
-    // A diode that is not selected yet may state the junction capacitance it is designed with
-    // (inputs.designRequirements.junctionCapacitance at junctionCapacitanceVr). The ideal realization
-    // carries the document's inputs into the atom so the CIAS emitter puts that capacitance on the
-    // ideal .model card; the ideal electrical block itself stays the ideal forward characteristic. A real
-    // part is described by its datasheet alone (its electrical.junctionCapacitance, carried above).
-    if (!fidelity.is_real() && peas.contains("inputs") && peas.at("inputs").contains("designRequirements")
-        && peas.at("inputs").at("designRequirements").contains("junctionCapacitance"))
-        atom["inputs"] = peas.at("inputs");
 
     json ports = json::array();
     for (auto p : {"anode", "cathode"}) ports.push_back(json{{"name", p}});
@@ -322,8 +339,8 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const st
     const json& diode = peas.at("semiconductor").at("diode");
     const MultiDiodeTopology& t = multi_diode_topology(diode, name);
     // The per-diode electrical block: the record's (it describes ONE diode of the package, per the
-    // schema) or the ideal forward characteristic. The count is the leaf's structure, not an atom field.
-    json electrical;
+    // schema), or none for the ideal leaf. The count is the leaf's structure, not an atom field.
+    json electrical;   // real: the per-diode datasheet block; ideal: none (each diode is a seed_atom)
     if (fidelity.is_real()) {
         diode.get<Diode>();   // validate structure
         const json& ds = *datasheet_info(diode);
@@ -335,13 +352,13 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const st
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");
         electrical.erase("numberOfElements");
-    } else {
-        electrical["forwardVoltage"] = IDEAL_DIODE_VF_REF;
     }
     json components = json::array();
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> netEps;
     for (const auto& d : t.diodes) {
-        components.push_back(json{{"name", d.atom}, {"data", make_diode_atom(electrical)}});
+        components.push_back(json{{"name", d.atom},
+                                  {"data", fidelity.is_real() ? make_diode_atom(electrical)
+                                                              : seed_atom(peas, "diode", name)}});
         netEps[d.anode].push_back({d.atom, "anode"});
         netEps[d.cathode].push_back({d.atom, "cathode"});
     }
