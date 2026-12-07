@@ -306,7 +306,7 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
                                         SasLowering& out) {
     const json& dev = peas.at("semiconductor").at("mosfet");
     const json& ds = *datasheet_info(dev);
-    const double tj = rq.junctionTemperature();
+    const double tj = rq.junctionTemperature().value();   // sas_lower refused a DATASHEET request without it
     // Coss curve: V_DS [V] -> C_oss [F]
     const CurveReasons cr{SasErrorReason::CossCurveMissing, SasErrorReason::CossCurveInvalid};
     const std::string cossField = CURVES + "cossVsVds";
@@ -444,7 +444,7 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLowe
 // electrical.forwardCurrent, or for a bridge that does not state it electrical.rectifiedOutputCurrent.
 const LinearDiodeFit& diode_fit(const json& ds, const std::string& name, const SasLoweringRequest& rq,
                                 SasLowering& out) {
-    const SelectedCurve c = diode_forward_curve(ds, name, rq.junctionTemperature());
+    const SelectedCurve c = diode_forward_curve(ds, name, rq.junctionTemperature().value());   // see sas_lower
     const json& el = ds.at("electrical");
     const bool bridge = ds.contains("part") && ds.at("part").contains("internalConnection")
                         && ds.at("part").at("internalConnection") == "bridge";
@@ -795,8 +795,9 @@ json optocoupler_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
 
 } // namespace
 
-SasLoweringRequest SasLoweringRequest::piecewise_linear_diode(DiodeOffState offState, double junctionTemperature) {
-    if (!std::isfinite(junctionTemperature))
+SasLoweringRequest SasLoweringRequest::piecewise_linear_diode(DiodeOffState offState,
+                                                              std::optional<double> junctionTemperature) {
+    if (junctionTemperature && !std::isfinite(*junctionTemperature))
         fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the junction temperature must be finite");
     if (offState.kind == DiodeOffStateKind::PARALLEL_CONDUCTANCE) {
         if (!offState.conductance || !std::isfinite(*offState.conductance) || !(*offState.conductance > 0.0))
@@ -808,8 +809,8 @@ SasLoweringRequest SasLoweringRequest::piecewise_linear_diode(DiodeOffState offS
     return SasLoweringRequest(DiodeModel::PIECEWISE_LINEAR, offState, junctionTemperature);
 }
 
-SasLoweringRequest SasLoweringRequest::spice_diode_card(double junctionTemperature) {
-    if (!std::isfinite(junctionTemperature))
+SasLoweringRequest SasLoweringRequest::spice_diode_card(std::optional<double> junctionTemperature) {
+    if (junctionTemperature && !std::isfinite(*junctionTemperature))
         fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the junction temperature must be finite");
     return SasLoweringRequest(DiodeModel::SPICE_DIODE_CARD, std::nullopt, junctionTemperature);
 }
@@ -822,9 +823,13 @@ const DiodeOffState& SasLoweringRequest::offState() const {
 
 SasLoweringRequest request_from_json(const json& r) {
     if (!r.is_object()) fail(SasErrorReason::InvalidRequest, {}, "the lowering request is not an object");
-    if (!r.contains("junctionTemperature") || !r.at("junctionTemperature").is_number())
-        fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the request states no junctionTemperature");
-    const double tj = r.at("junctionTemperature").get<double>();
+    // junctionTemperature is optional (a DATASHEET lowering refuses its absence, sas_lower); present, it is a number.
+    std::optional<double> tj;
+    if (r.contains("junctionTemperature")) {
+        if (!r.at("junctionTemperature").is_number())
+            fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the request's junctionTemperature is not a number");
+        tj = r.at("junctionTemperature").get<double>();
+    }
     if (!r.contains("diodeModel") || !r.at("diodeModel").is_string())
         fail(SasErrorReason::InvalidRequest, {"diodeModel"}, "the request states no diodeModel");
     const std::string m = r.at("diodeModel").get<std::string>();
@@ -860,6 +865,11 @@ SasLowering sas_lower(const json& peas, const PEAS::Fidelity& fidelity, const Sa
         fail(SasErrorReason::OriginNotSupported, {}, "MKF_MODEL origin is only valid for MAS (magnetic)");
     if (!peas.contains("semiconductor"))
         fail(SasErrorReason::MissingField, {"semiconductor"}, "not a semiconductor PEAS document");
+    // The analysis junction temperature: required by every DATASHEET lowering (Alf 2026-12-08), never read by a
+    // REQUIREMENTS one.
+    if (fidelity.origin == PEAS::Fidelity::Origin::DATASHEET && !rq.junctionTemperature())
+        fail(SasErrorReason::JunctionTemperatureNotStated, {"junctionTemperature"},
+             "DATASHEET lowering of '" + name + "' needs the analysis junction temperature; the request states none");
     const auto& semi = peas.at("semiconductor");
     SasLowering out;
     if (semi.contains("mosfet")) out.leaf = mosfet_leaf(peas, fidelity, rq, name, out);

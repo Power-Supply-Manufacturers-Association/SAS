@@ -29,7 +29,8 @@
 // DATASHEET parasitics (ABT #3021 WP0 A part 2; topology-search proposal §6.5-§6.6, decisions D9, D10, D11, D39;
 // Alf 2026-12-07; extended with Alf's decisions of 2026-12-08, proposal §19 and S10 §18.12):
 //   Every lowering states a SasLoweringRequest (below): the diode model (PIECEWISE_LINEAR or SPICE_DIODE_CARD,
-//   no default) and the analysis junction temperature (no default).
+//   no default) and the analysis junction temperature (no default; optional, but a DATASHEET lowering without it is
+//   refused with JunctionTemperatureNotStated).
 //   Curves       : a curve slot holding one curve is used as it is (its stated temperature is reported). A curve
 //                  FAMILY (PEAS curveFamily) is lowered at the request's junction temperature: the member at that
 //                  temperature, or the linear interpolation (in temperature, at every x of either neighbour inside
@@ -123,7 +124,9 @@ enum class SasErrorReason {
     FitRangeNotCovered,                  // the forward curve does not cover the fit range [0.1 I, I]
     PiecewiseLinearDiodeNotAvailable,    // the request asks PIECEWISE_LINEAR for a diode that has no forward curve
                                          // to fit (an ideal / REQUIREMENTS diode, an optocoupler LED)
-    InvalidRequest                       // the lowering request is malformed (fields() names the request field)
+    InvalidRequest,                      // the lowering request is malformed (fields() names the request field)
+    JunctionTemperatureNotStated         // a DATASHEET lowering whose request states no junction temperature (the
+                                         // temperature is optional only for REQUIREMENTS lowerings, Alf 2026-12-08)
 };
 
 // ── What a DATASHEET lowering decided, as data the caller reads (never a message) ─────────────────────
@@ -232,23 +235,27 @@ struct DiodeOffState {
 
 class SasLoweringRequest {
 public:
-    // junctionTemperature [degC]: the analysis junction temperature a curve family is lowered at.
-    static SasLoweringRequest piecewise_linear_diode(DiodeOffState offState, double junctionTemperature);
-    static SasLoweringRequest spice_diode_card(double junctionTemperature);
+    // junctionTemperature [degC]: the analysis junction temperature a curve family is lowered at. The caller states
+    // it explicitly, as a value or as std::nullopt (no default). A DATASHEET lowering refuses a request without it
+    // (JunctionTemperatureNotStated); a REQUIREMENTS (ideal) lowering never reads it and accepts it absent. A stated
+    // temperature must be finite (InvalidRequest).
+    static SasLoweringRequest piecewise_linear_diode(DiodeOffState offState, std::optional<double> junctionTemperature);
+    static SasLoweringRequest spice_diode_card(std::optional<double> junctionTemperature);
     DiodeModel diodeModel() const { return diodeModel_; }
     const DiodeOffState& offState() const;   // PIECEWISE_LINEAR only; throws InvalidRequest otherwise
-    double junctionTemperature() const { return junctionTemperature_; }
+    const std::optional<double>& junctionTemperature() const { return junctionTemperature_; }
 private:
-    SasLoweringRequest(DiodeModel m, std::optional<DiodeOffState> o, double tj)
+    SasLoweringRequest(DiodeModel m, std::optional<DiodeOffState> o, std::optional<double> tj)
         : diodeModel_(m), offState_(std::move(o)), junctionTemperature_(tj) {}
     DiodeModel diodeModel_;
     std::optional<DiodeOffState> offState_;
-    double junctionTemperature_;
+    std::optional<double> junctionTemperature_;
 };
 
 // The request from JSON (bindings / WASM): {"diodeModel": "PIECEWISE_LINEAR" | "SPICE_DIODE_CARD",
-// "junctionTemperature": <degC>, "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}}
-// (offState for PIECEWISE_LINEAR only). Anything missing or malformed throws SasConversionError InvalidRequest.
+// "junctionTemperature": <degC> (optional: required by DATASHEET lowerings only), "offState": {"kind": "open"} |
+// {"kind": "parallelConductance", "conductance": <S>}} (offState for PIECEWISE_LINEAR only). Anything malformed
+// (including a junctionTemperature that is present but not a number) throws SasConversionError InvalidRequest.
 SasLoweringRequest request_from_json(const nlohmann::json& request);
 
 nlohmann::json sas_to_cias(const nlohmann::json& peas,

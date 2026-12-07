@@ -1121,7 +1121,9 @@ TEST_CASE("SAS lowering request: named constructors and request_from_json refusa
     CHECK(refusal([&] { (void)card.offState(); }) == R::InvalidRequest);
     const std::vector<std::pair<const char*, std::vector<std::string>>> bad = {
         {R"([])", {}},
-        {R"({"diodeModel":"SPICE_DIODE_CARD"})", {"junctionTemperature"}},
+        // The temperature is optional since Alf's decision of 2026-12-08 (required by DATASHEET lowerings only, see
+        // the next test case); was: {"diodeModel":"SPICE_DIODE_CARD"} refused InvalidRequest. Present, it is a number.
+        {R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":"hot"})", {"junctionTemperature"}},
         {R"({"junctionTemperature":25})", {"diodeModel"}},
         {R"({"diodeModel":"EXPONENTIAL","junctionTemperature":25})", {"diodeModel"}},
         {R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,"offState":{"kind":"open"}})", {"offState"}},
@@ -1140,6 +1142,57 @@ TEST_CASE("SAS lowering request: named constructors and request_from_json refusa
     CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::nan("")); }) == R::InvalidRequest);
     CHECK(refusal([&] { SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), INFINITY); })
           == R::InvalidRequest);
+}
+
+TEST_CASE("SAS junction temperature: optional for ideal lowerings, required by DATASHEET ones", "[sas][wp0a2][request][tj]") {
+    // Alf 2026-12-08: the request's junction temperature is std::optional; a DATASHEET lowering without it is refused
+    // with JunctionTemperatureNotStated, a REQUIREMENTS (ideal) lowering never reads it.
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const auto cardNoTj = SAS::SasLoweringRequest::spice_diode_card(std::nullopt);
+    const auto openNoTj = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), std::nullopt);
+    CHECK_FALSE(cardNoTj.junctionTemperature().has_value());
+    const auto fromJson = SAS::request_from_json(json::parse(R"({"diodeModel":"SPICE_DIODE_CARD"})"));
+    CHECK_FALSE(fromJson.junctionTemperature().has_value());
+
+    // Ideal lowerings with no temperature lower, to the same leaf as with one (the temperature is not read).
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    const std::vector<std::pair<std::string, json>> seeds = {
+        {"switch seed", json::parse(R"({"semiconductor":{"mosfet":{}},
+                                        "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
+        {"diode seed", json::parse(R"({"semiconductor":{"diode":{}},
+                                       "inputs":{"designRequirements":{"deviceType":"diode"}}})")},
+        {"bridge rendered ideal", json::parse(kGBU4K)},
+        {"MOSFET with curves rendered ideal", json::parse(kIPP65R045C7)},
+    };
+    for (const auto& [label, doc] : seeds) {
+        INFO(label);
+        CHECK(SAS::sas_to_cias(doc, ideal, cardNoTj, "U1") == SAS::sas_to_cias(doc, ideal, kCard, "U1"));
+        CHECK(SAS::sas_to_cias(doc, ideal, fromJson, "U1") == SAS::sas_to_cias(doc, ideal, kCard, "U1"));
+    }
+    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}}})"), ideal, openNoTj).at("components").size() == 1);
+
+    // DATASHEET lowerings without it are refused with the enum, naming the request field; every device kind.
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const std::vector<std::pair<std::string, json>> parts = {
+        {"diode MUR460", json::parse(kMUR460)},
+        {"MOSFET IPP65R045C7", json::parse(kIPP65R045C7)},
+        {"bridge GBU8K", json::parse(kGBU8K)},
+        {"bjt CMPT3904", json::parse(kCMPT3904)},
+        {"optocoupler VO617A-3", json::parse(kVO617A3)},
+    };
+    for (const auto& [label, doc] : parts) {
+        INFO(label);
+        for (const auto* rq : {&cardNoTj, &openNoTj, &fromJson}) {
+            auto e = wp0a::catch_error([&] { SAS::sas_lower(doc, real, *rq, "X1"); });
+            CHECK(wp0a::reason_of(e) == R::JunctionTemperatureNotStated);
+            CHECK(wp0a::fields_of(e) == std::vector<std::string>{"junctionTemperature"});
+        }
+    }
+    // The same parts lower once the temperature is stated (MUR460: its single 25 degC curve).
+    CHECK(SAS::sas_lower(json::parse(kMUR460), real, kCard, "D1").diode.has_value());
+    // A stated temperature must still be finite.
+    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::optional<double>(NAN)); }) == R::InvalidRequest);
 }
 
 TEST_CASE("SAS DATASHEET leaves are well-formed CIAS bricks and emit", "[sas][wp0a2][valid]") {
