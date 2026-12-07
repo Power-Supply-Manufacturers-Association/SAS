@@ -5,6 +5,7 @@
 
 #include <stdexcept>
 #include <optional>
+#include <variant>
 #include <map>
 #include <set>
 #include <sstream>
@@ -110,7 +111,9 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
             vth = PEAS::resolve_dimensional_values(elec.get_gate_threshold_voltage());
         }
         if (elec.get_output_capacitance()) coss = *elec.get_output_capacitance();
-        if (elec.get_body_diode_forward_voltage()) bodyVf = *elec.get_body_diode_forward_voltage();
+        // bodyDiodeForwardVoltage is a plain number (typical) or a dimensionWithTolerance (SAS b0e028b).
+        if (const auto& bv = elec.get_body_diode_forward_voltage())
+            bodyVf = std::visit([](const auto& v) { return PEAS::resolve_dimensional_values(v); }, *bv);
     }
 
     json ports = json::array();
