@@ -1779,3 +1779,70 @@ def test_vf_family_member_without_conditions_rejected(sas_validator):
     doc = _load(EXAMPLES_DIR / "18_diode_vf_family_vs_3c12et07s2l_m3.json")
     del doc["diode"]["manufacturerInfo"]["datasheetInfo"]["curves"]["forwardVoltageVsCurrent"][0]["conditions"]
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# Body-diode forward voltage: bodyDiodeForwardVoltage as number OR dimensionWithTolerance,
+# plus bodyDiodeForwardVoltageTestConditions (Alf approved 2026-12-07).
+# mosfet electricalBase; dependentRequired: the conditions cannot exist without V_SD.
+# The numbers below are synthetic test values, except the IRF8736 example (its datasheet row).
+# ---------------------------------------------------------------------------
+
+VSD_EXAMPLE = "19_mosfet_vsd_max_only_irf8736.json"
+VSD_CONDITIONS = {"sourceCurrent": 14.4, "gateSourceVoltage": 0, "junctionTemperature": 25}
+
+
+def _vsd(doc, value, conditions=None):
+    el = _mosfet_di(doc)["electrical"]
+    if value is None:
+        el.pop("bodyDiodeForwardVoltage", None)
+    else:
+        el["bodyDiodeForwardVoltage"] = value
+    if conditions is not None:
+        el["bodyDiodeForwardVoltageTestConditions"] = conditions
+    return doc
+
+
+def test_vsd_example_irf8736_valid(sas_validator):
+    assert_valid(sas_validator, _load(EXAMPLES_DIR / VSD_EXAMPLE))
+
+
+def test_vsd_plain_number_still_valid(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _vsd(mosfet_doc, 0.85))
+
+
+@pytest.mark.parametrize("value", [
+    {"maximum": 1.0},
+    {"nominal": 0.85, "maximum": 1.2},
+    {"minimum": 0.6, "nominal": 0.8, "maximum": 1.1},
+    {"nominal": -0.85, "minimum": -1.2},
+])
+def test_vsd_dimension_forms_valid(sas_validator, mosfet_doc, value):
+    assert_valid(sas_validator, _vsd(mosfet_doc, value, dict(VSD_CONDITIONS)))
+
+
+def test_vsd_conditions_on_a_die_valid(sas_validator, multi_die_doc):
+    el = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["electrical"]
+    el["bodyDiodeForwardVoltage"] = {"maximum": 1.2}
+    el["bodyDiodeForwardVoltageTestConditions"] = {"sourceCurrent": 2.0}
+    assert_valid(sas_validator, multi_die_doc)
+
+
+def build_vsd_negatives(mosfet_doc):
+    """Negative cases as (rule, doc). The rule names the schema keyword that alone rejects the doc."""
+    return [
+        ("minProperties", _vsd(copy.deepcopy(mosfet_doc), 0.85, {})),
+        ("additionalProperties", _vsd(copy.deepcopy(mosfet_doc), 0.85, {"sourceCurrent": 1.0, "drainCurrent": 1.0})),
+        ("dependentRequired", _vsd(copy.deepcopy(mosfet_doc), None, dict(VSD_CONDITIONS))),
+        ("exclusiveMinimum", _vsd(copy.deepcopy(mosfet_doc), 0.85, {"sourceCurrent": -2.0})),
+        ("oneOf", _vsd(copy.deepcopy(mosfet_doc), "0.85 V")),
+        ("dimensionWithTolerance anyOf", _vsd(copy.deepcopy(mosfet_doc), {})),
+        ("dimensionWithTolerance additionalProperties", _vsd(copy.deepcopy(mosfet_doc), {"nominal": 0.85, "typical": 0.85})),
+    ]
+
+
+@pytest.mark.parametrize("index", range(7))
+def test_vsd_negative_cases_rejected(sas_validator, mosfet_doc, index):
+    rule, doc = build_vsd_negatives(mosfet_doc)[index]
+    errs = list(sas_validator.iter_errors(doc))
+    assert errs, f"expected the {rule} rule to reject case {index}"

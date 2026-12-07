@@ -42,6 +42,7 @@ optocoupler records
   - [reverseRecoveryTestConditions](#reverserecoverytestconditions)
 - [MOSFET Sections](#mosfet-sections)
   - [mosfetElectrical](#mosfetelectrical)
+  - [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions)
   - [mosfetAmbientRating (T_A ratings)](#mosfetambientrating)
   - [mosfetAmbientRatingPoint](#mosfetambientratingpoint)
   - [mosfetDie (multi-die packages)](#mosfetdie)
@@ -442,7 +443,8 @@ counts as case-referred.
 | `riseTime` | number | No | s | t_r -- rise time |
 | `turnOffDelay` | number | No | s | t_d(off) -- turn-off delay time |
 | `fallTime` | number | No | s | t_f -- fall time |
-| `bodyDiodeForwardVoltage` | number | No | V | V_SD -- body diode forward voltage |
+| `bodyDiodeForwardVoltage` | number or [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage. A plain number is the TYPICAL value; the object carries typical in `nominal` and the printed `minimum`/`maximum`. A sheet printing only a maximum is `{"maximum": x}`, never a plain number. Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
+| `bodyDiodeForwardVoltageTestConditions` | [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions) | No | — | Test conditions of `bodyDiodeForwardVoltage`. Requires `bodyDiodeForwardVoltage` |
 | `bodyDiodeContinuousCurrent` | number | No | A | I_S -- body diode continuous current |
 | `reverseRecoveryTime` | number | No | s | t_rr -- body diode reverse recovery time |
 | `reverseRecoveryCharge` | number | No | C | Q_rr -- body diode reverse recovery charge |
@@ -451,10 +453,41 @@ counts as case-referred.
 
 **Conditions need their value.** `electricalBase` (so also each `dies[].electrical`) carries
 `dependentRequired`: `gatePlateauVoltageVds` and `gatePlateauVoltageId` require
-`gatePlateauVoltage`, and `internalGateResistanceFrequency` requires `internalGateResistance`.
+`gatePlateauVoltage`, `internalGateResistanceFrequency` requires `internalGateResistance`, and
+`bodyDiodeForwardVoltageTestConditions` requires `bodyDiodeForwardVoltage`.
 Its `dependentSchemas` makes `reverseRecoveryTestConditions` legal only beside
 `reverseRecoveryCharge` or `reverseRecoveryTime`. The reverse is not enforced: a value without
 its conditions stays valid and means the record does not state them.
+
+**Body-diode forward voltage: form and sign.** `bodyDiodeForwardVoltage` is either a plain number
+(the typical value, the original form; every existing record keeps it) or a PEAS
+`dimensionWithTolerance`. Use the object whenever the datasheet prints a minimum or a maximum:
+`typ 0.8, max 1.2` is `{"nominal": 0.8, "maximum": 1.2}`, and a max-only row is
+`{"maximum": 1.2}`. V_SD is the voltage V_S - V_D across the conducting body diode, so it is
+positive for an n-channel part and negative for a p-channel part, as Vishay, AOS and TI print
+it; a p-channel sheet that prints the magnitude is stored negated. Bounds keep numeric order
+(`minimum <= nominal <= maximum`), the same rule `gateThresholdVoltage` already follows for
+p-channel parts: a p-channel row printed `typ -0.85, max -1.2` is
+`{"nominal": -0.85, "minimum": -1.2}`, so the worst-case conduction drop is the bound of
+largest magnitude. Consumers collapse the value with `resolve_dimensional_values`, which also
+passes a bare number through.
+
+### mosfetBodyDiodeForwardVoltageTestConditions
+
+`mosfet.json#/$defs/bodyDiodeForwardVoltageTestConditions` — the conditions printed on the V_SD
+row. V_SD rises with the source current and falls with the junction temperature, so a V_SD
+without them cannot be moved to another operating point. Closed object, `minProperties: 1`;
+every field optional and stated only where the datasheet prints it (absent = not printed, never
+inferred or defaulted). Legal only beside `bodyDiodeForwardVoltage` (`dependentRequired`).
+
+| Field | Type | Unit | Description |
+|-------|------|------|-------------|
+| `sourceCurrent` | number > 0 | A | Magnitude of the body-diode current of the test (I_S, also printed I_SD or I_F); a p-channel `I_S = -2 A` is 2 |
+| `gateSourceVoltage` | number | V | V_GS of the test, signed as printed (almost always 0) |
+| `junctionTemperature` | number | degC | Junction temperature of the test (`T_j = 25 C` is 25); a row printed at an ambient or case temperature only states no junction temperature |
+
+Example: [`examples/19_mosfet_vsd_max_only_irf8736.json`](../examples/19_mosfet_vsd_max_only_irf8736.json)
+(Infineon IRF8736: V_SD max 1.0 V at T_J = 25 C, I_S = 14.4 A, V_GS = 0 V; no typical printed).
 
 ### mosfetAmbientRating
 

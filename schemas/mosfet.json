@@ -249,6 +249,9 @@
                 ],
                 "internalGateResistanceFrequency": [
                     "internalGateResistance"
+                ],
+                "bodyDiodeForwardVoltageTestConditions": [
+                    "bodyDiodeForwardVoltage"
                 ]
             },
             "dependentSchemas": {
@@ -395,8 +398,19 @@
                     "description": "t_f in seconds"
                 },
                 "bodyDiodeForwardVoltage": {
-                    "type": "number",
-                    "description": "V_SD in Volts"
+                    "description": "Body-diode forward voltage V_SD (also printed V_F, V_DS(f)), in V, at bodyDiodeForwardVoltageTestConditions. Either a plain number, which is the TYPICAL value (the original form, unchanged), or a PEAS dimensionWithTolerance with the typical in nominal and the printed minimum/maximum. A datasheet printing only a maximum is written {\"maximum\": x}, never as a plain number. Sign: V_SD is the source-to-drain voltage V_S - V_D of the conducting body diode, so it is positive for an n-channel part and negative for a p-channel part (as Vishay, AOS and TI print it); a p-channel datasheet that prints the magnitude only is stored negated. In the object form the bounds keep numeric order (minimum <= nominal <= maximum), the same as gateThresholdVoltage: a p-channel row printed 'typ -0.85, max -1.2' is {\"nominal\": -0.85, \"minimum\": -1.2}.",
+                    "oneOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                        }
+                    ]
+                },
+                "bodyDiodeForwardVoltageTestConditions": {
+                    "$ref": "#/$defs/bodyDiodeForwardVoltageTestConditions",
+                    "description": "Test conditions of bodyDiodeForwardVoltage. Present only beside it."
                 },
                 "bodyDiodeContinuousCurrent": {
                     "type": "number",
@@ -425,6 +439,28 @@
                 "gateThresholdVoltage",
                 "totalGateCharge"
             ]
+        },
+        "bodyDiodeForwardVoltageTestConditions": {
+            "title": "bodyDiodeForwardVoltageTestConditions",
+            "description": "Test conditions printed with the body-diode forward voltage V_SD. V_SD rises with the source current and falls with the junction temperature, so a V_SD without them cannot be moved to another operating point. Each field is stated only where the datasheet prints it; absent = not printed, never inferred or defaulted.",
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+                "sourceCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Magnitude of the body-diode current of the test (I_S, also printed I_SD or I_F), in A. A p-channel row printed 'I_S = -2 A' is 2."
+                },
+                "gateSourceVoltage": {
+                    "type": "number",
+                    "description": "V_GS of the test, in V, signed as printed (almost always 0)."
+                },
+                "junctionTemperature": {
+                    "type": "number",
+                    "description": "Junction temperature of the test, in degC (a row printed at 'T_j = 25 C' is 25; a datasheet printing only an ambient or case temperature for the row states no junction temperature, and the field is absent)."
+                }
+            }
         },
         "electrical": {
             "title": "mosfetElectrical",

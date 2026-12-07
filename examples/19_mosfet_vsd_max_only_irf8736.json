@@ -1,0 +1,123 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Infineon",
+      "reference": "IRF8736",
+      "status": "production",
+      "datasheetUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "IRF8736",
+          "technology": "Si",
+          "subType": "nChannel",
+          "case": "SO-8",
+          "package": "SO8",
+          "qualification": "Standard"
+        },
+        "electrical": {
+          "drainSourceVoltage": 30.0,
+          "onResistance": 0.0048,
+          "onResistanceVgs": 10,
+          "gateThresholdVoltage": {
+            "minimum": 1.35,
+            "nominal": 1.8,
+            "maximum": 2.35
+          },
+          "outputCapacitance": 4.49e-10,
+          "totalGateCharge": 1.7e-08,
+          "ambientRatings": [
+            {
+              "mounting": "When mounted on 1 inch square copper board",
+              "thermalResistanceJunctionAmbient": {
+                "maximum": 50
+              },
+              "points": [
+                {
+                  "ambientTemperature": 25,
+                  "continuousDrainCurrent": 18,
+                  "powerDissipation": 2.5
+                },
+                {
+                  "ambientTemperature": 70,
+                  "continuousDrainCurrent": 14.4,
+                  "powerDissipation": 1.6
+                }
+              ]
+            }
+          ],
+          "totalGateChargeVgs": 4.5,
+          "bodyDiodeForwardVoltage": {
+            "maximum": 1.0
+          },
+          "bodyDiodeForwardVoltageTestConditions": {
+            "sourceCurrent": 14.4,
+            "gateSourceVoltage": 0,
+            "junctionTemperature": 25
+          },
+          "reverseRecoveryCharge": 1.9e-08
+        },
+        "thermal": {
+          "junctionTemperatureMax": 150.0
+        },
+        "provenance": [
+          {
+            "source": "manufacturerParametric",
+            "verification": "partNamed",
+            "verificationDate": "2026-08-01",
+            "sourceName": "Infineon parametric search",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-08-01"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-10-18",
+            "fields": [
+              "electrical.ambientRatings",
+              "electrical.continuousDrainCurrent"
+            ],
+            "verification": "partNamed",
+            "verificationDate": "2026-10-18"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-12-05",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-05",
+            "verificationMethod": "VGS of the sheet row whose typ equals the stored totalGateCharge.",
+            "fields": [
+              "electrical.totalGateChargeVgs"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-12-06",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-06",
+            "fields": [
+              "electrical.reverseRecoveryCharge"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-12-06",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-07",
+            "verificationMethod": "V_SD row, page 2: maximum 1.0 V at T_J = 25 C, I_S = 14.4 A, V_GS = 0 V; no typical printed.",
+            "fields": [
+              "electrical.bodyDiodeForwardVoltage",
+              "electrical.bodyDiodeForwardVoltageTestConditions"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

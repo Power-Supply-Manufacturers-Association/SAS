@@ -356,6 +356,7 @@ SAS/
 |   +-- 11_optocoupler_vo617a_3.json      phototransistor optocoupler, CTR 100..200 % bin, 5300 V RMS
 |   +-- 12_jfet_jfe150.json                low-noise n-channel JFET
 |   +-- 17_led_ir_vsmb10941x01.json        940 nm infrared emitter (radiometric output)
+|   +-- 19_mosfet_vsd_max_only_irf8736.json  30 V MOSFET, body-diode V_SD printed max-only, with its test conditions
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
