@@ -38,6 +38,26 @@ json pin_port_net(const std::string& net, const std::string& comp,
 
 json make_diode_atom(const json& electrical);  // defined in the diode section below
 
+// ── helpers shared by every leaf ──────────────────────────────────────────────────────
+
+std::string num(double v) {
+    std::ostringstream os;
+    os.precision(10);
+    os << v;
+    return os.str();
+}
+
+[[noreturn]] void fail(SasErrorReason r, std::vector<std::string> fields, const std::string& msg) {
+    throw SasConversionError(r, std::move(fields), "SAS: " + msg);
+}
+
+std::string join(const std::vector<std::string>& v) {
+    std::string s;
+    for (const auto& x : v) s += (s.empty() ? "" : ", ") + x;
+    return s;
+}
+
+
 // --- MOSFET: switch leaf carrying onResistance + gateThresholdVoltage ---
 json make_mosfet_atom(double ron, double vth) {
     json electrical;
@@ -70,14 +90,16 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::st
         auto mosfet = peas.at("semiconductor").at("mosfet").get<Mosfet>();
         // manufacturerInfo is optional in the schema (seed parts have none); a REAL part must carry it.
         const auto& mfg = mosfet.get_manufacturer_info();
-        if (!mfg) throw std::runtime_error("SAS real mosfet: manufacturerInfo.datasheetInfo missing");
+        if (!mfg) fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo"},
+                       "real mosfet '" + name + "': manufacturerInfo.datasheetInfo missing");
         // SAS-RFC 0002: a multi-die package carries per-die electricals (dies[]) and NO package-level ones; a
         // single-switch leaf cannot pick a die on the caller's behalf.
         const auto& elecOpt = mfg->get_datasheet_info().get_electrical();
         if (!elecOpt)
-            throw std::runtime_error("SAS real mosfet '" + name + "': datasheetInfo has no package-level electrical "
-                                     "(a multi-die package carries per-die electricals in dies[]); a single-switch "
-                                     "leaf needs one switch's values");
+            fail(SasErrorReason::PerDieElectricalNotLowerable, {"manufacturerInfo.datasheetInfo.electrical"},
+                 "real mosfet '" + name + "': datasheetInfo has no package-level electrical "
+                 "(a multi-die package carries per-die electricals in dies[]); a single-switch "
+                 "leaf needs one switch's values");
         const auto& elec = *elecOpt;
         ron = elec.get_on_resistance();
         if (fidelity.allowStoredModelParams) {
@@ -141,16 +163,19 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::str
     if (fidelity.is_real()) {
         auto diode = peas.at("semiconductor").at("diode").get<Diode>();   // validate structure
         const auto& mfg = diode.get_manufacturer_info();
-        if (!mfg) throw std::runtime_error("SAS real diode: manufacturerInfo.datasheetInfo missing");
+        if (!mfg) fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo"},
+                       "real diode '" + name + "': manufacturerInfo.datasheetInfo missing");
         // A package whose diodes differ carries per-diode electricals (dies[]) and NO package-level ones; a
         // single-diode leaf cannot pick a diode on the caller's behalf (same rule as mosfet_leaf).
         const auto& elecOpt = mfg->get_datasheet_info().get_electrical();
         if (!elecOpt)
-            throw std::runtime_error("SAS real diode '" + name + "': datasheetInfo has no package-level electrical "
-                                     "(a package of differing diodes carries per-diode electricals in dies[]); a "
-                                     "single-diode leaf needs one diode's values");
+            fail(SasErrorReason::PerDieElectricalNotLowerable, {"manufacturerInfo.datasheetInfo.electrical"},
+                 "real diode '" + name + "': datasheetInfo has no package-level electrical "
+                 "(a package of differing diodes carries per-diode electricals in dies[]); a "
+                 "single-diode leaf needs one diode's values");
         if (!elecOpt->get_forward_voltage())
-            throw std::runtime_error("SAS real diode: electrical.forwardVoltage missing");
+            fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
+                 "real diode '" + name + "': electrical.forwardVoltage missing");
         // Carry the datasheet electrical block forward (Vf, Vf@I, junctionCapacitance, trr, BV, ...).
         electrical = peas.at("semiconductor").at("diode").at("manufacturerInfo")
                          .at("datasheetInfo").at("electrical");
@@ -181,25 +206,6 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const std::str
     leaf["components"] = components;
     leaf["connections"] = connections;
     return leaf;
-}
-
-// ── helpers shared by the ABT #2705 leaves ──────────────────────────────────────────────────────
-
-std::string num(double v) {
-    std::ostringstream os;
-    os.precision(10);
-    os << v;
-    return os.str();
-}
-
-[[noreturn]] void fail(SasErrorReason r, std::vector<std::string> fields, const std::string& msg) {
-    throw SasConversionError(r, std::move(fields), "SAS: " + msg);
-}
-
-std::string join(const std::vector<std::string>& v) {
-    std::string s;
-    for (const auto& x : v) s += (s.empty() ? "" : ", ") + x;
-    return s;
 }
 
 // The device body (`semiconductor.<kind>`) and its datasheetInfo (nullptr when the part is a seed).
@@ -468,9 +474,10 @@ json optocoupler_leaf(const json& peas, const PEAS::Fidelity& fidelity, const st
 } // namespace
 
 json sas_to_cias(const json& peas, const PEAS::Fidelity& fidelity, const std::string& name) {
-    PEAS::reject_mkf_model(fidelity, "SAS");
+    if (fidelity.origin == PEAS::Fidelity::Origin::MKF_MODEL)
+        fail(SasErrorReason::OriginNotSupported, {}, "MKF_MODEL origin is only valid for MAS (magnetic)");
     if (!peas.contains("semiconductor"))
-        throw std::runtime_error("SAS: not a semiconductor PEAS document");
+        fail(SasErrorReason::MissingField, {"semiconductor"}, "not a semiconductor PEAS document");
     const auto& semi = peas.at("semiconductor");
     if (semi.contains("mosfet")) return mosfet_leaf(peas, fidelity, name);
     if (semi.contains("diode"))
@@ -484,7 +491,7 @@ json sas_to_cias(const json& peas, const PEAS::Fidelity& fidelity, const std::st
 
 std::vector<std::string> leaf_ports(const json& peas) {
     if (!peas.contains("semiconductor"))
-        throw std::runtime_error("SAS: not a semiconductor PEAS document");
+        fail(SasErrorReason::MissingField, {"semiconductor"}, "not a semiconductor PEAS document");
     const auto& semi = peas.at("semiconductor");
     if (semi.contains("mosfet")) return {"drain", "gate", "source"};
     if (semi.contains("bjt")) return {"collector", "base", "emitter"};

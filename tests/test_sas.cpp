@@ -3,6 +3,7 @@
 #include "Fidelity.hpp"
 #include <nlohmann/json.hpp>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -411,4 +412,80 @@ TEST_CASE("SAS optocoupler without the fields its model needs throws MissingFiel
         "inputs": { "designRequirements": { "deviceType": "optocoupler" } } })");
     auto s = expect_sas_error([&] { SAS::sas_to_cias(seed, Fidelity(Fidelity::Origin::REQUIREMENTS)); });
     CHECK(s.reason() == SAS::SasErrorReason::MissingField);
+}
+
+// WP0 A helpers. Non-aborting: a call that does not throw a SasConversionError leaves an empty optional,
+// which fails its own CHECK, and the test case goes on, so every refusal is checked on its own.
+namespace wp0a {
+template <class F>
+std::optional<SAS::SasConversionError> catch_error(F&& f) {
+    try {
+        f();
+    } catch (const SAS::SasConversionError& e) {
+        return e;
+    } catch (const std::exception&) {
+        return std::nullopt;   // an untyped refusal fails the CHECK on the reason, not the whole test case
+    }
+    return std::nullopt;
+}
+std::optional<SAS::SasErrorReason> reason_of(const std::optional<SAS::SasConversionError>& e) {
+    if (!e) return std::nullopt;
+    return e->reason();
+}
+std::optional<std::vector<std::string>> fields_of(const std::optional<SAS::SasConversionError>& e) {
+    if (!e) return std::nullopt;
+    return e->fields();
+}
+} // namespace wp0a
+
+// WP0 A: the mosfet/diode/dispatch refusals carry a reason enum (and the field they name); the assertions
+// are on the enum, never on the message text.
+TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][typed]") {
+    using R = SAS::SasErrorReason;
+    using wp0a::catch_error, wp0a::reason_of, wp0a::fields_of;
+    const json mosfetDoc = json::parse(R"({
+        "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
+            "part": { "partNumber": "IPW60R070", "technology": "Si" },
+            "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07,
+                "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.0 },
+                "totalGateCharge": 1.5e-7 } } } } }
+    })");
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::MKF_MODEL)); })) == R::OriginNotSupported);
+
+    const json notSemi = json::parse(R"({ "capacitor": {} })");
+    auto e1 = catch_error([&] { SAS::sas_to_cias(notSemi, Fidelity(Fidelity::Origin::DATASHEET)); });
+    CHECK(reason_of(e1) == R::MissingField);
+    CHECK(fields_of(e1) == std::vector<std::string>{"semiconductor"});
+    auto e2 = catch_error([&] { SAS::leaf_ports(notSemi); });
+    CHECK(reason_of(e2) == R::MissingField);
+    CHECK(fields_of(e2) == std::vector<std::string>{"semiconductor"});
+
+    const json mosfetSeed = json::parse(R"({ "semiconductor": { "mosfet": {} } })");
+    auto e3 = catch_error([&] { SAS::sas_to_cias(mosfetSeed, Fidelity(Fidelity::Origin::DATASHEET)); });
+    CHECK(reason_of(e3) == R::MissingField);
+    CHECK(fields_of(e3) == std::vector<std::string>{"manufacturerInfo.datasheetInfo"});
+
+    json mosfetPerDie = mosfetDoc;
+    mosfetPerDie["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"].erase("electrical");
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(mosfetPerDie, Fidelity(Fidelity::Origin::DATASHEET)); })) == R::PerDieElectricalNotLowerable);
+
+    const json diodeDoc = json::parse(R"({
+        "semiconductor": { "diode": { "manufacturerInfo": { "name": "Wolfspeed", "datasheetInfo": {
+            "part": { "partNumber": "C3D10065A", "technology": "SiC" },
+            "electrical": { "reverseVoltage": 650, "forwardVoltage": 1.5, "forwardCurrent": 10 } } } } }
+    })");
+    const json diodeSeed = json::parse(R"({ "semiconductor": { "diode": {} } })");
+    auto e4 = catch_error([&] { SAS::sas_to_cias(diodeSeed, Fidelity(Fidelity::Origin::DATASHEET)); });
+    CHECK(reason_of(e4) == R::MissingField);
+    CHECK(fields_of(e4) == std::vector<std::string>{"manufacturerInfo.datasheetInfo"});
+
+    json diodePerDie = diodeDoc;
+    diodePerDie["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"].erase("electrical");
+    CHECK(reason_of(catch_error([&] { SAS::sas_to_cias(diodePerDie, Fidelity(Fidelity::Origin::DATASHEET)); })) == R::PerDieElectricalNotLowerable);
+
+    json noVf = diodeDoc;
+    noVf["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"].erase("forwardVoltage");
+    auto e5 = catch_error([&] { SAS::sas_to_cias(noVf, Fidelity(Fidelity::Origin::DATASHEET)); });
+    CHECK(reason_of(e5) == R::MissingField);
+    CHECK(fields_of(e5) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"});
 }

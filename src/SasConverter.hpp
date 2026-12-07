@@ -58,7 +58,8 @@ enum class SasErrorReason {
     UnsupportedConfiguration,      // a device / configuration this lowering does not model
     PinoutRequired,                // a package pin number was given, but the record has no mechanical.pinout
     PinoutInconsistent,            // the pinout cannot be mapped onto the leaf ports unambiguously
-    UnknownPin                     // the pin is neither a leaf port nor a pin of the record's pinout
+    UnknownPin,                    // the pin is neither a leaf port nor a pin of the record's pinout
+    OriginNotSupported             // the fidelity origin does not apply to semiconductors (MKF_MODEL is MAS-only)
 };
 
 class SasConversionError : public std::runtime_error {
