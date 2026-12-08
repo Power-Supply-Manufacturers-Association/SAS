@@ -1,0 +1,48 @@
+{
+  "inputs": {
+    "operatingPoints": [
+      {
+        "name": "nominal",
+        "conditions": {
+          "ambientTemperature": 25
+        },
+        "excitationsPerPort": [
+          {
+            "port": "drain",
+            "excitation": {
+              "frequency": 100000,
+              "voltage": {
+                "processed": {
+                  "label": "rectangular",
+                  "peak": 48,
+                  "offset": 24
+                }
+              },
+              "current": {
+                "processed": {
+                  "label": "rectangular",
+                  "peak": 30,
+                  "offset": 15
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "designRequirements": {
+      "name": "ideal main switch, not selected yet",
+      "deviceType": "mosfet",
+      "channel": "nChannel",
+      "ratedDrainSourceVoltage": 80,
+      "ratedContinuousDrainCurrent": 10,
+      "maximumOnResistance": 0.02,
+      "onResistance": 0.01,
+      "gateThresholdVoltage": 2.5
+    }
+  },
+  "mosfet": {},
+  "outputs": [
+    {}
+  ]
+}

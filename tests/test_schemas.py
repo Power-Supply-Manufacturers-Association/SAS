@@ -1846,3 +1846,27 @@ def test_vsd_negative_cases_rejected(sas_validator, mosfet_doc, index):
     rule, doc = build_vsd_negatives(mosfet_doc)[index]
     errs = list(sas_validator.iter_errors(doc))
     assert errs, f"expected the {rule} rule to reject case {index}"
+
+
+def test_design_requirements_mosfet_design_values(sas_validator):
+    # A MOSFET that is not selected yet states the R_DS(on) and V_GS(th) it is simulated with
+    # (design values, not selection limits).
+    seed = _load(EXAMPLES_DIR / "20_mosfet_seed_design_values.json")
+    assert_valid(sas_validator, seed)
+    pch = copy.deepcopy(seed)
+    pch["inputs"]["designRequirements"]["channel"] = "pChannel"
+    pch["inputs"]["designRequirements"]["gateThresholdVoltage"] = -2.5   # part-side sign convention
+    assert_valid(sas_validator, pch)
+    zero = copy.deepcopy(seed)
+    zero["inputs"]["designRequirements"]["onResistance"] = 0
+    assert_invalid(sas_validator, zero)
+    text = copy.deepcopy(seed)
+    text["inputs"]["designRequirements"]["gateThresholdVoltage"] = "2.5"
+    assert_invalid(sas_validator, text)
+
+
+def test_design_requirements_mosfet_design_values_are_mosfet_only(sas_validator, diode_doc):
+    for field, value in (("onResistance", 0.01), ("gateThresholdVoltage", 2.5)):
+        bad = copy.deepcopy(diode_doc)
+        bad["inputs"]["designRequirements"][field] = value
+        assert_invalid(sas_validator, bad)

@@ -1430,7 +1430,7 @@ Per-`deviceType` optional fields (`oneOf`, discriminated by `deviceType`; every 
 
 | deviceType | Optional fields |
 |------------|-----------------|
-| `mosfet` | `channel` (`nChannel`/`pChannel`, optional; absent = either), `ratedDrainSourceVoltage` (V), `ratedContinuousDrainCurrent` (A), `maximumOnResistance` (Ohm), `maximumGateCharge` (C), `maximumOutputCapacitance` (F), `maximumSwitchingLossPerCycle` (J), `maximumReverseRecoveryCharge` (C) |
+| `mosfet` | `channel` (`nChannel`/`pChannel`, optional; absent = either), `ratedDrainSourceVoltage` (V), `ratedContinuousDrainCurrent` (A), `maximumOnResistance` (Ohm), `maximumGateCharge` (C), `maximumOutputCapacitance` (F), `maximumSwitchingLossPerCycle` (J), `maximumReverseRecoveryCharge` (C); design values `onResistance` (Ohm, > 0) and `gateThresholdVoltage` (V), see below |
 | `diode` | `ratedReverseVoltage` (V), `ratedForwardCurrent` (A), `maximumForwardVoltage` (V), `maximumReverseRecoveryCharge` (C), `maximumReverseRecoveryTime` (s), `maximumReverseLeakage` (A) |
 | `igbt` | `ratedCollectorEmitterVoltage` (V), `ratedCollectorCurrent` (A), `maximumSaturationVoltage` (V), `maximumSwitchingLossPerCycle` (J) |
 | `bjt` | `polarity` (`npn`/`pnp`, optional; absent = either), `ratedCollectorEmitterVoltage` (V), `ratedCollectorCurrent` (A), `maximumSaturationVoltage` (V), `minimumDcCurrentGain` (--) |
@@ -1439,6 +1439,22 @@ Per-`deviceType` optional fields (`oneOf`, discriminated by `deviceType`; every 
 | `optocoupler` | `outputType` (enum, anchor `optocoupler.json#/$defs/subType`), `minimumIsolationVoltage` (V RMS, V_ISO), `minimumCurrentTransferRatio` (fraction), `ratedCollectorEmitterVoltage` (V), `numberOfChannels` (integer >= 1) |
 | `led` | `emission` (enum, anchor `led.json#/$defs/emission`), `peakWavelength` (window in m, dimensionWithTolerance), `ratedForwardCurrent` (A, minimum I_F rating), `maximumForwardVoltage` (V), `numberOfEmitters` (integer >= 1) |
 | `module` | `moduleTopology` (enum, `$ref`s the part-side anchor `module.json#/$defs/topology` — named `moduleTopology` because the PEAS base already carries a converter-level `topology`), `allowedSwitchTechnologies` (array, anchor `module.json#/$defs/switchTechnology`), `ratedBlockingVoltage` (V, per switch), `ratedContinuousCurrent` (A, per switch), `maximumSwitchingLossPerCycle` (J, per switch), `minimumIsolationVoltage` (V), `requireIntegratedNtc` (boolean) |
+
+**MOSFET design values.** `onResistance` and `gateThresholdVoltage` are not selection limits: they are
+the R_DS(on) and V_GS(th) a MOSFET that is not selected yet is designed and simulated with (the same
+quantities as `manufacturerInfo.datasheetInfo.electrical.onResistance` / `.gateThresholdVoltage` of a
+selected part; `maximumOnResistance` stays the limit). `gateThresholdVoltage` is one number with the
+part-side sign convention (a p-channel threshold is negative), not a `dimensionWithTolerance`.
+Precedence: a bound part is simulated with its own datasheet electrical values at every fidelity,
+REQUIREMENTS (ideal) included; the design values are used only by a bare MOSFET (no part bound), and a
+bare MOSFET that states neither is refused by the converter (`SasConversionError` `MissingField`),
+never given a default. Example seed:
+
+```json
+{"semiconductor": {"mosfet": {}},
+ "inputs": {"designRequirements": {"deviceType": "mosfet", "channel": "nChannel",
+                                   "onResistance": 0.01, "gateThresholdVoltage": 2.5}}}
+```
 
 ---
 

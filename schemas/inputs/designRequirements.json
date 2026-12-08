@@ -113,6 +113,15 @@
                             "type": "number",
                             "minimum": 0
                         },
+                        "onResistance": {
+                            "description": "On-resistance R_DS(on) the circuit is designed and simulated with while no part is selected, in Ohm. A design value (the same quantity as manufacturerInfo.datasheetInfo.electrical.onResistance of a selected part). It applies only to a MOSFET with no part: a catalogue part is always simulated with its own datasheet value, at every fidelity. It is not a selection limit; maximumOnResistance is the limit.",
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "gateThresholdVoltage": {
+                            "description": "Gate threshold voltage V_GS(th) the circuit is designed and simulated with while no part is selected, in V, with the same sign convention as manufacturerInfo.datasheetInfo.electrical.gateThresholdVoltage (a p-channel threshold is negative). One design value, not a printed spread. It applies only to a MOSFET with no part: a catalogue part is always simulated with its own datasheet value, at every fidelity.",
+                            "type": "number"
+                        },
                         "maximumGateCharge": {
                             "description": "Maximum allowed total gate charge Q_g, in C",
                             "type": "number",
