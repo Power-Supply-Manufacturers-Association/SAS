@@ -8,9 +8,13 @@
 //             gateThresholdVoltage; the CIAS emitter (P2) builds the `S` element + `.model SW`.
 //   diode  -> a diode leaf (ports anode/cathode). The atom carries forwardVoltage; the emitter
 //             builds the `D` element + `.model D`.
-// Origins: REQUIREMENTS = ideal (the requirements seed); DATASHEET = from the record (the switch atom IS the record,
-// so CIAS reads its electrical.onResistance / gateThresholdVoltage; Fidelity.allowStoredModelParams has no effect on
-// a MOSFET); MKF_MODEL throws. igbt is deferred (Phase 3).
+// Origins: REQUIREMENTS = ideal: a diode is the requirements seed; a MOSFET is an ideal switch (no Coss, no body diode)
+// with a BOUND part's own R_DS(on) / V_GS(th) (the atom is the record) or, for a BARE MOSFET, the requirements seed,
+// which must state inputs.designRequirements.onResistance and gateThresholdVoltage (no default; MissingField otherwise).
+// DATASHEET = from the record (the switch atom IS the record, so CIAS reads its electrical.onResistance /
+// gateThresholdVoltage; Fidelity.allowStoredModelParams has no effect on a MOSFET); MKF_MODEL throws. Every MOSFET
+// states its channel (part.subType, or designRequirements.channel for a bare one) at every fidelity. igbt is
+// deferred (Phase 3).
 //
 // ABT #2705 leaves:
 //   diode, multi-diode package (part.internalConnection; the electrical block describes ONE diode) ->

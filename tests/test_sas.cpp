@@ -69,7 +69,7 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     // --- mosfet, real (DATASHEET): Ron + Vth from electrical ---
     json mosfetDoc = json::parse(R"({
         "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
-            "part": { "partNumber": "IPW60R070", "technology": "Si" },
+            "part": { "partNumber": "IPW60R070", "technology": "Si", "subType": "nChannel" },
             "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07,
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.0 },
                 "totalGateCharge": 1.5e-7 },
@@ -83,10 +83,15 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     CHECK(refusal([&] { SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::DATASHEET, true), kCard); })
           == SAS::SasErrorReason::CossCurveMissing);
 
-    // ideal mosfet -> the ideal switch (the atom is the requirements seed; CIAS realizes it as MKF SW1)
+    // REQUIREMENTS on a bound part -> an ideal switch (no Coss, no body diode) with the part's OWN datasheet values
+    // (Alf 2026-12-03, every fidelity; rewrite approved 2026-12-08). Was: the requirements seed, emitted as MKF SW1
+    // (Vt=2.5 Ron=0.01).
     json mleafIdeal = SAS::sas_to_cias(mosfetDoc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
-    CHECK_MSG(emits(mleafIdeal, "SW(Vt=2.5 Vh=0.5 Ron=0.01 Roff=1e6)"),
-              "mosfet ideal: Ron = 10m, Vt = 2.5 (= MKF SW1)");
+    CHECK(mleafIdeal.at("components").size() == 1);
+    CHECK(mosfet_ron(mleafIdeal) == 0.07);
+    CHECK(mosfet_vth(mleafIdeal) == 3.0);
+    CHECK_MSG(emits(mleafIdeal, "SW(Vt=3 Vh=0.5 Ron=0.07 Roff=1e6)"),
+              "mosfet ideal, bound part: Ron = its onResistance 0.07, Vt = its gateThresholdVoltage 3.0");
 
     // --- diode, real ---
     json diodeDoc = json::parse(R"({
@@ -152,7 +157,7 @@ TEST_CASE("SAS ideal diode carries the requirement junction capacitance; a real 
 TEST_CASE("SAS real MOSFET -> multi-atom (switch + Coss + body diode)", "[sas][real][mosfet]") {
     json doc = json::parse(R"({
         "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
-            "part": { "partNumber": "IPP60R099", "technology": "Si" },
+            "part": { "partNumber": "IPP60R099", "technology": "Si", "subType": "nChannel" },
             "electrical": { "drainSourceVoltage": 600, "onResistance": 0.099,
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.5 },
                 "totalGateCharge": 1.5e-7,
@@ -180,9 +185,11 @@ TEST_CASE("SAS real MOSFET without package-level electrical is refused, not gues
     catch (const std::exception& e) { threw = true; what = e.what(); }
     CHECK_MSG(threw, "real MOSFET without electrical throws");
     CHECK_MSG(what.find("no package-level electrical") != std::string::npos, "the message names the gap: " << what);
-    // ideal fidelity never reads the datasheet, so it still converts
-    json ideal = SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard);
-    CHECK_MSG(emits(ideal, "Ron=0.01"), "ideal fidelity unaffected");
+    // A bound part is simulated with its own datasheet values at every fidelity (Alf 2026-12-03; rewrite approved
+    // 2026-12-08), so REQUIREMENTS needs the package-level electrical too: the same gap is a typed refusal there.
+    // Was: "ideal fidelity never reads the datasheet, so it still converts" (emitted Ron=0.01).
+    CHECK(refusal([&] { SAS::sas_to_cias(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard); })
+          == SAS::SasErrorReason::PerDieElectricalNotLowerable);
 }
 
 TEST_CASE("SAS BJT, per-die or without h_FE, throws a typed error", "[sas][bjt]") {
@@ -512,14 +519,14 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
     const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
     const std::vector<std::pair<std::string, json>> docs = {
         {"switch seed", json::parse(R"({"semiconductor":{"mosfet":{}},
-                                        "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
+                                        "inputs":{"designRequirements":{"deviceType":"mosfet","channel":"nChannel",
+                                            "onResistance":0.02,"gateThresholdVoltage":3.0}}})")},
         {"diode seed", json::parse(R"({"semiconductor":{"diode":{}},
                                        "inputs":{"designRequirements":{"deviceType":"diode",
                                            "junctionCapacitance":1e-10,"junctionCapacitanceVr":10}}})")},
-        {"bare switch (no inputs)", json::parse(R"({"semiconductor":{"mosfet":{}}})")},
         {"bare diode (no inputs)", json::parse(R"({"semiconductor":{"diode":{}}})")},
         {"bound MOSFET rendered ideal", json::parse(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{
-            "name":"Infineon","datasheetInfo":{"part":{"partNumber":"IPW60R070","technology":"Si"},
+            "name":"Infineon","datasheetInfo":{"part":{"partNumber":"IPW60R070","technology":"Si","subType":"nChannel"},
             "electrical":{"drainSourceVoltage":650,"onResistance":0.07,"continuousDrainCurrent":30,
                 "gateThresholdVoltage":{"nominal":3.0},"totalGateCharge":1.5e-7,"outputCapacitance":1e-10,
                 "bodyDiodeForwardVoltage":0.9}}}}},
@@ -542,8 +549,16 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
             const json& d = c.at("data");
             REQUIRE(d.contains("inputs"));
             CHECK(d.at("inputs").at("designRequirements").contains("deviceType"));
-            // A requirements seed: the empty discriminator body, no fabricated part data.
-            for (const auto& [kind, body] : d.at("semiconductor").items()) CHECK(body == json::object());
+            // A requirements seed: the empty discriminator body, no fabricated part data. A BOUND MOSFET is the
+            // exception (Alf 2026-12-03; rewrite approved 2026-12-08): its atom is its own record, so it is simulated
+            // with its own R_DS(on) / V_GS(th). Was: every body == {}, the bound MOSFET's included.
+            if (label == "bound MOSFET rendered ideal") {
+                CHECK(d.at("semiconductor").at("mosfet") == doc.at("semiconductor").at("mosfet"));
+                CHECK(mosfet_ron(leaf) == 0.07);
+                CHECK(mosfet_vth(leaf) == 3.0);
+            } else {
+                for (const auto& [kind, body] : d.at("semiconductor").items()) CHECK(body == json::object());
+            }
             if (doc.contains("inputs")) CHECK(d.at("inputs") == doc.at("inputs"));
             else CHECK(d.at("inputs") == json{{"designRequirements", {{"deviceType",
                                                    d.at("semiconductor").begin().key()}}}});
@@ -551,8 +566,15 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
         CHECK_NOTHROW(emitted(leaf));
     }
 
-    // Inputs without a usable designRequirements are refused with the field named, not patched.
     using R = SAS::SasErrorReason;
+    // A bare switch with no inputs states no design values: refused with the field named (Alf 2026-12-03; rewrite
+    // approved 2026-12-08). Was: listed above as "bare switch (no inputs)", lowered to the seed with a synthesized
+    // inputs.designRequirements.deviceType. That premise stays covered by "bare diode (no inputs)".
+    auto e0 = expect_sas_error([&] { SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}}})"), ideal, kCard); });
+    CHECK(e0.reason() == R::MissingField);
+    CHECK(e0.fields() == std::vector<std::string>{"inputs.designRequirements.onResistance"});
+
+    // Inputs without a usable designRequirements are refused with the field named, not patched.
     const json noDr = json::parse(R"({"semiconductor":{"mosfet":{}},"inputs":{}})");
     auto e1 = expect_sas_error([&] { SAS::sas_to_cias(noDr, ideal, kCard); });
     CHECK(e1.reason() == R::MissingField);
@@ -622,7 +644,7 @@ json synthetic_mosfet() {
     // TEST INPUT, not data of any part: small curves that exercise one rule each. bodyDiodeVf is x = I_SD [A],
     // y = V_SD [V] (Alf 2026-12-08: x/y swap approved; was xData [0.7, 1.0] V, yData [1, 10] A, same points).
     return json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "test input",
-        "datasheetInfo": { "part": { "partNumber": "TEST-INPUT", "technology": "Si" },
+        "datasheetInfo": { "part": { "partNumber": "TEST-INPUT", "technology": "Si", "subType": "nChannel" },
             "electrical": { "drainSourceVoltage": 100, "onResistance": 0.01, "continuousDrainCurrent": 10,
                 "gateThresholdVoltage": { "nominal": 3.0 }, "totalGateCharge": 1e-8,
                 "bodyDiodeContinuousCurrent": 10 },
@@ -1099,13 +1121,14 @@ TEST_CASE("SAS diode model PIECEWISE_LINEAR: the S10 atom, emitted as an exact B
     CHECK(emits(g, "max(V("));
 
     // Choice (1) 2026-12-08: no curve to fit -> PiecewiseLinearDiodeNotAvailable (ideal diode, ideal bridge,
-    // optocoupler LED). The ideal MOSFET has no diode and still lowers.
+    // optocoupler LED). The ideal MOSFET has no diode and still lowers. (Its seed states its design values and channel,
+    // Alf 2026-12-03; rewrite approved 2026-12-08. Was: a bare {"mosfet":{}}.)
     const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
     CHECK(refusal([&] { SAS::sas_to_cias(json::parse(R"({"semiconductor":{"diode":{}}})"), ideal, open); })
           == R::PiecewiseLinearDiodeNotAvailable);
     CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kGBU4K), ideal, open); }) == R::PiecewiseLinearDiodeNotAvailable);
     CHECK(refusal([&] { SAS::sas_to_cias(json::parse(kVO617A3), real, open); }) == R::PiecewiseLinearDiodeNotAvailable);
-    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}}})"), ideal, open).at("components").size() == 1);
+    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}},"inputs":{"designRequirements":{"deviceType":"mosfet","channel":"nChannel","onResistance":0.02,"gateThresholdVoltage":3.0}}})"), ideal, open).at("components").size() == 1);
 }
 
 TEST_CASE("SAS lowering request: named constructors and request_from_json refusals", "[sas][wp0a2][request]") {
@@ -1159,7 +1182,8 @@ TEST_CASE("SAS junction temperature: optional for ideal lowerings, required by D
     const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
     const std::vector<std::pair<std::string, json>> seeds = {
         {"switch seed", json::parse(R"({"semiconductor":{"mosfet":{}},
-                                        "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
+                                        "inputs":{"designRequirements":{"deviceType":"mosfet","channel":"nChannel",
+                                            "onResistance":0.02,"gateThresholdVoltage":3.0}}})")},
         {"diode seed", json::parse(R"({"semiconductor":{"diode":{}},
                                        "inputs":{"designRequirements":{"deviceType":"diode"}}})")},
         {"bridge rendered ideal", json::parse(kGBU4K)},
@@ -1170,7 +1194,9 @@ TEST_CASE("SAS junction temperature: optional for ideal lowerings, required by D
         CHECK(SAS::sas_to_cias(doc, ideal, cardNoTj, "U1") == SAS::sas_to_cias(doc, ideal, kCard, "U1"));
         CHECK(SAS::sas_to_cias(doc, ideal, fromJson, "U1") == SAS::sas_to_cias(doc, ideal, kCard, "U1"));
     }
-    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}}})"), ideal, openNoTj).at("components").size() == 1);
+    // The seed states its design values and channel (Alf 2026-12-03; rewrite approved 2026-12-08). Was: a bare
+    // {"mosfet":{}}.
+    CHECK(SAS::sas_to_cias(json::parse(R"({"semiconductor":{"mosfet":{}},"inputs":{"designRequirements":{"deviceType":"mosfet","channel":"nChannel","onResistance":0.02,"gateThresholdVoltage":3.0}}})"), ideal, openNoTj).at("components").size() == 1);
 
     // DATASHEET lowerings without it are refused with the enum, naming the request field; every device kind.
     const Fidelity real(Fidelity::Origin::DATASHEET);
@@ -1266,4 +1292,72 @@ TEST_CASE("SAS ideal_diode_drop is the emitted ideal diode card's forward charac
     CHECK(near(SAS::ideal_diode_drop(1.0), 0.025852 * std::log1p(1e14) + 1e-6, 1e-12));
     CHECK_THROWS_AS(SAS::ideal_diode_drop(-1.0), std::invalid_argument);
     CHECK_THROWS_AS(SAS::ideal_diode_drop(std::nan("")), std::invalid_argument);
+}
+
+// ═══ The 2026-12-03 MOSFET rule (Alf; on top of ABT #3046 and #3021, approved 2026-12-08; ABT #3016) ═══════════════
+// The channel sets the polarity of the switch's gate-to-source control in the CIAS emitter, so every MOSFET states it
+// at every fidelity: a bound part in part.subType, a bare one in designRequirements.channel. Neither -> MissingField
+// naming the field; a powerBlock (several switches) -> UnsupportedConfiguration.
+TEST_CASE("SAS mosfet states its channel at every fidelity; one that states none is refused", "[sas][mosfet][channel]") {
+    using R = SAS::SasErrorReason;
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    json seed = json::parse(R"({ "semiconductor": { "mosfet": {} },
+        "inputs": { "designRequirements": { "deviceType": "mosfet", "channel": "pChannel",
+                                            "onResistance": 0.01, "gateThresholdVoltage": -2.5 } } })");
+    const json sl = SAS::sas_to_cias(seed, ideal, kCard, "Q1");
+    CHECK(sl.at("components").at(0).at("data").at("inputs").at("designRequirements").at("channel") == "pChannel");
+    CHECK(emits(sl, "SW(Vt=2.5 Vh=0.5 Ron=0.01 Roff=1e6)"));   // p-channel: |V_GS(th)|, control nodes (source, gate)
+
+    json part = json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Diodes", "datasheetInfo": {
+        "part": { "partNumber": "DMP4050SSS", "technology": "Si", "subType": "pChannel" },
+        "electrical": { "drainSourceVoltage": 40, "onResistance": 0.05, "continuousDrainCurrent": 6,
+                        "gateThresholdVoltage": { "nominal": -1.8 }, "totalGateCharge": 1.2e-8 } } } } } })");
+    const json pl = SAS::sas_to_cias(part, ideal, kCard, "Q1");
+    CHECK(pl.at("components").at(0).at("data").at("semiconductor").at("mosfet").at("manufacturerInfo")
+              .at("datasheetInfo").at("part").at("subType") == "pChannel");
+    CHECK(emits(pl, "SW(Vt=1.8 Vh=0.5 Ron=0.05 Roff=1e6)"));
+
+    auto refused = [&](const json& doc, const Fidelity& f, R reason, const std::vector<std::string>& fields) {
+        auto e = expect_sas_error([&] { SAS::sas_to_cias(doc, f, kCard); });
+        CHECK(e.reason() == reason);
+        CHECK(e.fields() == fields);
+    };
+    json noCh = seed; noCh["inputs"]["designRequirements"].erase("channel");
+    refused(noCh, ideal, R::MissingField, {"inputs.designRequirements.channel"});
+    json partNoCh = part;
+    partNoCh["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"].erase("subType");
+    refused(partNoCh, ideal, R::MissingField, {"manufacturerInfo.datasheetInfo.part.subType"});
+    // DATASHEET: the IPP65R045C7 record (TAS, with its body-diode test input) lowers; without its subType it is refused.
+    json real = wp0a2::ipp045_with_body_diode();
+    CHECK_NOTHROW(SAS::sas_to_cias(real, Fidelity(Fidelity::Origin::DATASHEET), kCard));
+    real["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"].erase("subType");
+    refused(real, Fidelity(Fidelity::Origin::DATASHEET), R::MissingField, {"manufacturerInfo.datasheetInfo.part.subType"});
+    json block = part;
+    block["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["subType"] = "powerBlock";
+    refused(block, ideal, R::UnsupportedConfiguration, {"manufacturerInfo.datasheetInfo.part.subType"});
+}
+
+// A BARE MOSFET at REQUIREMENTS is simulated with the R_DS(on) / V_GS(th) its designRequirements state; there is no
+// ideal-switch default, so one stating either not is refused with MissingField naming the field. A bound part takes
+// its own electrical values at every fidelity, never the document's design values.
+TEST_CASE("SAS ideal mosfet takes its stated design values; one stating none is refused", "[sas][mosfet][design-values]") {
+    using R = SAS::SasErrorReason;
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    json seed = json::parse(R"({ "semiconductor": { "mosfet": {} },
+        "inputs": { "designRequirements": { "deviceType": "mosfet", "channel": "nChannel",
+                                            "onResistance": 0.02, "gateThresholdVoltage": 3.0 } } })");
+    CHECK(emits(SAS::sas_to_cias(seed, ideal, kCard, "Q1"), "SW(Vt=3 Vh=0.5 Ron=0.02 Roff=1e6)"));
+    for (const char* key : {"onResistance", "gateThresholdVoltage"}) {
+        INFO(key);
+        json d = seed; d["inputs"]["designRequirements"].erase(key);
+        auto e = expect_sas_error([&] { SAS::sas_to_cias(d, ideal, kCard); });
+        CHECK(e.reason() == R::MissingField);
+        CHECK(e.fields() == std::vector<std::string>{std::string("inputs.designRequirements.") + key});
+    }
+    json part = json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
+        "part": { "partNumber": "IPW60R070", "technology": "Si", "subType": "nChannel" },
+        "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07, "continuousDrainCurrent": 30,
+                        "gateThresholdVoltage": { "nominal": 3.0 }, "totalGateCharge": 1.5e-7 } } } } },
+        "inputs": { "designRequirements": { "deviceType": "mosfet", "onResistance": 0.02, "gateThresholdVoltage": 4.0 } } })");
+    CHECK(emits(SAS::sas_to_cias(part, ideal, kCard, "Q1"), "SW(Vt=3 Vh=0.5 Ron=0.07 Roff=1e6)"));
 }

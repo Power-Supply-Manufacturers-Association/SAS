@@ -16,12 +16,11 @@ using nlohmann::json;
 
 namespace {
 
-// The ideal (REQUIREMENTS) switch and diode are PEAS requirements seeds (seed_atom below). They carry
-// no electrical block; the CIAS emitter realizes a seed switch as MKF's ideal switch and a seed diode
-// as MKF's ideal diode, so a Kirchhoff simulation reproduces MKF's design+simulation with ideal
-// components (see Kirchhoff/tests/test_mkf_equivalence.cpp):
-//   MKF switch  : `.model SW1 SW VT=2.5 VH=0.5 RON=0.01 ROFF=1e6`
-//   MKF diode   : `.model DIDEAL D(IS=1e-14 RS=1e-6)`
+// The ideal (REQUIREMENTS) diode is a PEAS requirements seed (seed_atom below), with no electrical block; the CIAS
+// emitter realizes it as MKF's ideal diode `.model DIDEAL D(IS=1e-14 RS=1e-6)` (ABT #3046).
+// The ideal (REQUIREMENTS) switch has no default values (Alf 2026-12-03): a BOUND MOSFET's atom is its record, so it
+// is simulated with its own datasheet R_DS(on) / V_GS(th); a BARE MOSFET's atom is the requirements seed, which states
+// inputs.designRequirements.onResistance and gateThresholdVoltage (refused with MissingField otherwise).
 
 json pin_port_net(const std::string& net, const std::string& comp,
                   const std::string& pin, const std::string& port) {
@@ -385,10 +384,41 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     return {make_pwl_charge_atom(vq), dbody};
 }
 
+// The channel of a MOSFET (Alf 2026-12-03, every fidelity): it sets the polarity of the switch's gate-to-source
+// control in the CIAS emitter, so it is physics of the device, not a fidelity choice. A BOUND part (it carries
+// manufacturerInfo) states it in manufacturerInfo.datasheetInfo.part.subType; a BARE MOSFET (no part) in
+// inputs.designRequirements.channel. Neither stated -> MissingField naming the field; a channel that is not one
+// switch (powerBlock) -> UnsupportedConfiguration. No default.
+void require_mosfet_channel(const json& peas, const std::string& name) {
+    const json& dev = peas.at("semiconductor").at("mosfet");
+    const bool bound = dev.is_object() && dev.contains("manufacturerInfo");
+    const std::string field = bound ? "manufacturerInfo.datasheetInfo.part.subType" : "inputs.designRequirements.channel";
+    const json* ch = nullptr;
+    if (bound) {
+        const json& mi = dev.at("manufacturerInfo");
+        if (mi.is_object() && mi.contains("datasheetInfo") && mi.at("datasheetInfo").is_object()
+            && mi.at("datasheetInfo").contains("part") && mi.at("datasheetInfo").at("part").is_object()
+            && mi.at("datasheetInfo").at("part").contains("subType"))
+            ch = &mi.at("datasheetInfo").at("part").at("subType");
+    } else if (peas.contains("inputs") && peas.at("inputs").is_object()
+               && peas.at("inputs").contains("designRequirements")
+               && peas.at("inputs").at("designRequirements").is_object()
+               && peas.at("inputs").at("designRequirements").contains("channel")) {
+        ch = &peas.at("inputs").at("designRequirements").at("channel");
+    }
+    if (!ch) fail(SasErrorReason::MissingField, {field},
+                  "mosfet '" + name + "' states no channel (" + field + "): its gate control polarity is unknown");
+    if (!ch->is_string() || (ch->get<std::string>() != "nChannel" && ch->get<std::string>() != "pChannel"))
+        fail(SasErrorReason::UnsupportedConfiguration, {field},
+             "mosfet '" + name + "' channel " + ch->dump() + " is not one switch (nChannel/pChannel)");
+}
+
 json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLoweringRequest& rq,
                  const std::string& name, SasLowering& out) {
     json switchAtom;
     std::optional<std::pair<json, json>> parasitics;   // (Coss, Dbody) atoms of a real part
+    const json& dev = peas.at("semiconductor").at("mosfet");
+    const bool bound = dev.is_object() && dev.contains("manufacturerInfo");
     if (fidelity.is_real()) {
         auto mosfet = peas.at("semiconductor").at("mosfet").get<Mosfet>();
         // manufacturerInfo is optional in the schema (seed parts have none); a REAL part must carry it.
@@ -406,9 +436,36 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLowe
         // gateThresholdVoltage.
         switchAtom = record_atom(peas, "mosfet");
         parasitics = mosfet_parasitics(peas, name, rq, out);
+    } else if (bound) {
+        // A BOUND part is simulated with its own datasheet R_DS(on) / V_GS(th) at every fidelity (Alf 2026-12-03).
+        // REQUIREMENTS keeps the switch ideal otherwise (no Coss, no body diode). The atom is the record (valid
+        // PEAS), so CIAS reads its own electrical.onResistance and gateThresholdVoltage.
+        const json& mi = dev.at("manufacturerInfo");
+        if (!mi.is_object() || !mi.contains("datasheetInfo") || !mi.at("datasheetInfo").is_object()
+            || !mi.at("datasheetInfo").contains("electrical"))
+            fail(SasErrorReason::PerDieElectricalNotLowerable, {"manufacturerInfo.datasheetInfo.electrical"},
+                 "bound mosfet '" + name + "': datasheetInfo has no package-level electrical (a multi-die package "
+                 "carries per-die electricals in dies[]); a single-switch leaf needs one switch's values at every "
+                 "fidelity");
+        switchAtom = record_atom(peas, "mosfet");
     } else {
-        switchAtom = seed_atom(peas, "mosfet", name);   // ideal: the requirements seed
+        // A BARE MOSFET (no part) is the requirements seed (ABT #3046). It states the R_DS(on) / V_GS(th) it is
+        // simulated with in inputs.designRequirements (SAS design values, Alf 2026-12-03); there is no ideal-switch
+        // default, so a seed stating either not is refused with the field it lacks. seed_atom first refuses an inputs
+        // without a usable designRequirements (that field named).
+        switchAtom = seed_atom(peas, "mosfet", name);
+        for (const char* key : {"onResistance", "gateThresholdVoltage"}) {
+            if (!peas.contains("inputs") || !peas.at("inputs").is_object()
+                || !peas.at("inputs").contains("designRequirements")
+                || !peas.at("inputs").at("designRequirements").is_object()
+                || !peas.at("inputs").at("designRequirements").contains(key)
+                || !peas.at("inputs").at("designRequirements").at(key).is_number())
+                fail(SasErrorReason::MissingField, {std::string("inputs.designRequirements.") + key},
+                     "bare mosfet '" + name + "' states no inputs.designRequirements." + key +
+                     "; the ideal switch has no default");
+        }
     }
+    require_mosfet_channel(peas, name);
 
     json ports = json::array();
     for (auto p : {"drain", "gate", "source"}) ports.push_back(json{{"name", p}});
