@@ -57,11 +57,16 @@
 //                  if the curve does not cover that range. PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
 //                  piecewiseLinearDiode {Vf, Rd, offState from the request}. SPICE_DIODE_CARD: a diode atom stating
 //                  forwardVoltage = Vf + Rd * I_S at forwardVoltageAt = I_S, reverseVoltage = drainSourceVoltage,
-//                  forwardCurrent = I_S (all the part's own or fitted from its curve) and carrying the curve.
+//                  forwardCurrent = I_S (all the part's own or fitted from its curve), carrying the curve, and
+//                  stating the fitted card (DiodeCardFit, below) as datasheetInfo.modelParams {is, n, rs}.
 //   Diode        : curves.forwardVoltageVsCurrent (I_F [A] -> V_F [V]) required; Vf + Rd fitted the same way over
 //                  [0.1 I, I], I = electrical.forwardCurrent (a bridge without it: electrical.rectifiedOutputCurrent,
 //                  the current each conducting diode carries). PIECEWISE_LINEAR: one piecewiseLinearDiode atom per
-//                  diode; SPICE_DIODE_CARD: the record itself per diode (CIAS builds the card from its Vf point).
+//                  diode; SPICE_DIODE_CARD: the record itself per diode, its modelParams replaced by the fitted card
+//                  {is, n, rs} (DiodeCardFit; the record's stored modelParams are not carried).
+//   Diode card   : SPICE_DIODE_CARD fits IS, N, RS to the curve over the same [0.1 I, I] (DiodeCardFit). The card is
+//                  built here, once; the CIAS emitter renders modelParams {is, n, rs} and adds the junction
+//                  capacitance, TT and BV it reads from electrical, as before.
 //   Every atom is a valid PEAS document: real atoms carry the record (without spiceModel) or the values above,
 //   plus inputs.designRequirements.deviceType.
 
@@ -119,6 +124,10 @@ enum class SasErrorReason {
                                          // from > 0 A, or a non-positive / non-finite voltage
     DiodeFitNotPhysical,                 // the Vf + Rd least-squares line has Vf <= 0 or Rd <= 0 (fields() names
                                          // the curve it was fitted to)
+    DiodeCardFitNotPhysical,             // SPICE_DIODE_CARD: no Shockley + series-R card with N in
+                                         // [DIODE_CARD_N_MIN, DIODE_CARD_N_MAX] and RS >= 0 reproduces the curve
+                                         // within DIODE_CARD_MAX_RELATIVE_ERROR over the fit range, or its IS is not
+                                         // a positive finite number (fields() names the curve)
     // Decisions of 2026-12-08 (proposal §19)
     CurveFamilyTemperatureNotStated,     // a curve-family member states no temperature (conditions.junctionTemperature
                                          // or conditions.temperature), or states two different ones
@@ -174,6 +183,64 @@ enum class FitCurrentSource {
 constexpr double FIT_RANGE_LOW_FRACTION = 0.1;   // the fit range starts at 0.1 * I (decision 2026-12-08)
 constexpr size_t FIT_RESAMPLE_POINTS    = 101;   // uniform samples in current over the fit range (both ends included)
 
+// ── The SPICE diode card (decision 10, Alf 2026-12-08 evening; serves decision 5a) ──
+// A SPICE_DIODE_CARD lowering fits the card's DC forward law, the Shockley junction plus a series resistance,
+//     V(I) = N * Vt * ln(1 + I / IS) + RS * I,
+// to the same curve, over the same range [0.1 I, I] and the same FIT_RESAMPLE_POINTS uniform samples as the Vf + Rd
+// line, by least squares on V. With I/IS >> 1 over the range the law is linear in (N*Vt, -N*Vt*ln IS, RS), so the
+// fit is an ordinary linear least-squares problem, solved under the bounds N in [DIODE_CARD_N_MIN, DIODE_CARD_N_MAX]
+// (at the curve's junction temperature) and RS >= 0. A bound the optimum sits on is reported (DiodeCardFit), never
+// hidden. Over one decade of current ln(I) and I are nearly collinear, so the unbounded optimum is ill-conditioned
+// and leaves the physical range for most power diodes (N = 5 .. 21, IS = mA, on MUR460, C4D10120A, C3M0021120K):
+// the bound is what makes N and IS physical; RS then carries the rest of the drop.
+//
+// N range: the junction ideality factor of a p-n or Schottky junction lies between 1 (diffusion current, ideal
+// thermionic emission) and 2 (Sah-Noyce-Shockley depletion-region recombination; high-level injection), S. M. Sze
+// and K. K. Ng, Physics of Semiconductor Devices, 3rd ed., Wiley 2007, sec. 2.3.2 (p-n) and 3.3 (Schottky). One range
+// for every technology: it is junction physics, not a material constant.
+constexpr double DIODE_CARD_N_MIN = 1.0;
+constexpr double DIODE_CARD_N_MAX = 2.0;
+// Error bound: the card must reproduce the curve within 10 % of V at every sample of the fit range. 10 % is the
+// spread between typical and maximum forward voltage a datasheet itself states (C4D10120A: 1.5 V typ, 1.8 V max at
+// 10 A, 25 degC: 20 %), so a card inside it is as good as the curve's own typical value claims to be.
+constexpr double DIODE_CARD_MAX_RELATIVE_ERROR = 0.10;
+// Boltzmann constant over the elementary charge [V/K]: Vt(T) = k/q * T for the curve's junction temperature.
+constexpr double BOLTZMANN_OVER_Q = 8.617333262e-5;
+
+// Where the bounded least-squares optimum lies.
+enum class DiodeCardEmissionBound {
+    INSIDE,           // DIODE_CARD_N_MIN < N < DIODE_CARD_N_MAX: no bound active
+    AT_LOWER_BOUND,   // N = DIODE_CARD_N_MIN
+    AT_UPPER_BOUND    // N = DIODE_CARD_N_MAX: the unbounded optimum asks for a larger N; RS takes the rest of the drop
+};
+// The temperature the junction N was bounded at.
+enum class DiodeCardTemperatureSource {
+    CURVE,     // the selected curve's own temperature (stated, a family member, or the interpolation temperature)
+    REQUEST    // a single curve stating no temperature: the request's junction temperature (it is used at that Tj)
+};
+
+// The fitted card. The emitted card is IS, N (cardEmissionCoefficient) and RS, simulated at the simulator's
+// thermal voltage IDEAL_DIODE_VT (ngspice's 27 degC nominal temperature), so cardEmissionCoefficient * IDEAL_DIODE_VT
+// = emissionCoefficient * Vt(curveTemperature): the card reproduces the curve in the simulator.
+struct DiodeCardFit {
+    double saturationCurrent;          // IS [A]
+    double emissionCoefficient;        // N at the curve's junction temperature (the bounded one)
+    double cardEmissionCoefficient;    // N of the emitted card (at IDEAL_DIODE_VT)
+    double seriesResistance;           // RS [Ohm], >= 0
+    DiodeCardEmissionBound emissionBound;
+    bool seriesResistanceAtZero;       // the RS >= 0 bound is active
+    double curveTemperature;           // [degC]
+    DiodeCardTemperatureSource curveTemperatureSource;
+    double currentMin;                 // the fit range [A], as the Vf + Rd line's
+    double currentMax;
+    FitCurrentSource ratedCurrentSource;
+    double rmsError;                   // card V minus curve V over the samples [V]
+    double maxAbsoluteError;           // [V]
+    double maxRelativeError;           // max |card V - curve V| / curve V; <= DIODE_CARD_MAX_RELATIVE_ERROR
+    size_t points;                     // FIT_RESAMPLE_POINTS
+    CurveSelection curve;
+};
+
 // Vf + Rd straight line, V = forwardVoltage + resistance * I, fitted by ordinary least squares over the curve resampled
 // at FIT_RESAMPLE_POINTS currents uniformly spaced on [currentMin, currentMax] = [0.1 * ratedCurrent, ratedCurrent]
 // (the curve linearly interpolated between its points); rmsResidual over those samples [V].
@@ -207,6 +274,8 @@ struct SasLowering {
     std::optional<CossLowering> coss;         // DATASHEET MOSFET
     std::optional<LinearDiodeFit> bodyDiode;  // DATASHEET MOSFET: fit to curves.bodyDiodeVf
     std::optional<LinearDiodeFit> diode;      // DATASHEET diode (one per package diode; all equal)
+    std::optional<DiodeCardFit> bodyDiodeCard;   // DATASHEET MOSFET, SPICE_DIODE_CARD: the emitted body-diode card
+    std::optional<DiodeCardFit> diodeCard;       // DATASHEET diode, SPICE_DIODE_CARD: the emitted card (all equal)
 };
 
 class SasConversionError : public std::runtime_error {
@@ -225,7 +294,8 @@ private:
 // How a diode (a discrete diode, a MOSFET body diode) is modelled in the leaf.
 enum class DiodeModel {
     PIECEWISE_LINEAR,   // the PEAS behavioral piecewiseLinearDiode atom {Vf, Rd, offState} (S10); what Shannon uses
-    SPICE_DIODE_CARD    // a SAS diode atom the CIAS emitter renders as a SPICE D card (one Vf point); what Kirchhoff uses
+    SPICE_DIODE_CARD    // a SAS diode atom stating the fitted card modelParams {is, n, rs} (DiodeCardFit), which the CIAS
+                        // emitter renders as a SPICE D card; what Kirchhoff uses
 };
 
 // What a PIECEWISE_LINEAR diode conducts while off (the S10 atom's offState).

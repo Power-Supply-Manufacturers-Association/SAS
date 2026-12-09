@@ -1,0 +1,263 @@
+// The SPICE diode card SAS fits to a part's forward curve (decision 10, Alf 2026-12-08 evening; serves decision 5a).
+// Expected IS / N / RS / errors recomputed independently with scipy.optimize.lsq_linear (bounded-variable least
+// squares, a different algorithm from SAS's face enumeration):
+// /home/alf/PSMA/.wt-diodefit/scripts/diodecard_expected.py over the TAS records in diodecard_fixtures.inc.
+#include "SasConverter.hpp"
+#include "Fidelity.hpp"
+#include "CiasConverter.hpp"
+#include "CiasCircuitConverter.hpp"
+#include <nlohmann/json.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <functional>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using nlohmann::json;
+using PEAS::Fidelity;
+
+#include "wp0a2_fixtures.inc"      // kMUR460 (Vishay, TAS verbatim)
+#include "diodecard_fixtures.inc"  // C4D10120A, 1N5404, V10PM10-M3/H, C3M0021120K, IPW60R024CFD7 (TAS verbatim)
+
+namespace {
+
+bool rel_near(double a, double b, double tol) { return std::fabs(a - b) <= tol * std::fabs(b); }
+
+template <class F>
+std::optional<SAS::SasErrorReason> refusal(F&& f) {
+    try { f(); } catch (const SAS::SasConversionError& e) { return e.reason(); } catch (const std::exception&) {}
+    return std::nullopt;
+}
+
+const json& find_component(const json& leaf, const std::string& name) {
+    for (const auto& c : leaf.at("components")) if (c.at("name") == name) return c.at("data");
+    throw std::runtime_error("no component " + name);
+}
+
+json& datasheet(json& doc, const char* kind) {
+    return doc["semiconductor"][kind]["manufacturerInfo"]["datasheetInfo"];
+}
+
+std::string emitted(const json& leaf) {
+    json brick = leaf;
+    if (!brick.contains("name")) brick["name"] = "leaf";
+    return CIAS::CiasCircuitConverter().to_subckt(CIAS::CiasCircuit::from_json(brick));
+}
+
+// The curve's V at the fit samples, and the card's V there, both computed here (not by SAS).
+struct Errors { double maxRel, maxAbs, rms; };
+Errors card_vs_curve(const json& curve, double iRated, double is, double nCard, double rs) {
+    const auto x = curve.at("xData").get<std::vector<double>>();
+    const auto y = curve.at("yData").get<std::vector<double>>();
+    const double lo = 0.1 * iRated, hi = iRated;
+    Errors e{0, 0, 0};
+    for (int k = 0; k <= 100; ++k) {
+        const double i = lo + (hi - lo) * k / 100.0;
+        size_t u = 1;
+        while (u + 1 < x.size() && x[u] < i) ++u;
+        const double v = y[u - 1] + (i - x[u - 1]) / (x[u] - x[u - 1]) * (y[u] - y[u - 1]);
+        const double vc = nCard * SAS::IDEAL_DIODE_VT * std::log1p(i / is) + rs * i;
+        e.maxRel = std::max(e.maxRel, std::fabs(vc - v) / v);
+        e.maxAbs = std::max(e.maxAbs, std::fabs(vc - v));
+        e.rms += (vc - v) * (vc - v);
+    }
+    e.rms = std::sqrt(e.rms / 101.0);
+    return e;
+}
+
+struct Expected {
+    const char* label;
+    double is, n, nCard, rs, maxRel;
+    SAS::DiodeCardEmissionBound bound;
+};
+
+void check_card(const SAS::DiodeCardFit& f, const json& modelParams, const json& curve, double iRated,
+                const Expected& x) {
+    INFO(x.label);
+    CHECK(rel_near(f.saturationCurrent, x.is, 1e-6));
+    CHECK(rel_near(f.emissionCoefficient, x.n, 1e-7));
+    CHECK(rel_near(f.cardEmissionCoefficient, x.nCard, 1e-7));
+    CHECK(rel_near(f.seriesResistance, x.rs, 1e-6));
+    CHECK(f.emissionBound == x.bound);
+    CHECK_FALSE(f.seriesResistanceAtZero);
+    CHECK(f.emissionCoefficient >= SAS::DIODE_CARD_N_MIN);
+    CHECK(f.emissionCoefficient <= SAS::DIODE_CARD_N_MAX);
+    CHECK(f.points == 101);
+    CHECK(rel_near(f.currentMin, 0.1 * iRated, 1e-12));
+    CHECK(f.currentMax == iRated);
+    // The atom states exactly the card, and the card reproduces the curve within the stated bound.
+    CHECK(modelParams == json{{"is", f.saturationCurrent}, {"n", f.cardEmissionCoefficient}, {"rs", f.seriesResistance}});
+    const Errors e = card_vs_curve(curve, iRated, f.saturationCurrent, f.cardEmissionCoefficient, f.seriesResistance);
+    CHECK(e.maxRel <= SAS::DIODE_CARD_MAX_RELATIVE_ERROR);
+    CHECK(rel_near(e.maxRel, x.maxRel, 1e-5));
+    CHECK(rel_near(f.maxRelativeError, e.maxRel, 1e-9));
+    CHECK(rel_near(f.maxAbsoluteError, e.maxAbs, 1e-9));
+    CHECK(rel_near(f.rmsError, e.rms, 1e-9));
+}
+
+const SAS::SasLoweringRequest kCard25 = SAS::SasLoweringRequest::spice_diode_card(25.0);
+const Fidelity kReal(Fidelity::Origin::DATASHEET);
+
+} // namespace
+
+TEST_CASE("SAS diode card: discrete diodes fitted to their curve over [0.1 I_F, I_F]", "[sas][diodecard]") {
+    using B = SAS::DiodeCardEmissionBound;
+    struct Part { const char* doc; Expected x; };
+    const std::vector<Part> parts = {
+        // Si fast-recovery (ultrafast), 4 A: the unbounded optimum is N = 5.4 (IS 1.3 mA); bounded N = 2.
+        {kMUR460,   {"MUR460",    4.236466063e-08, 2.0, 1.98766665, 0.05987938003, 0.05865904801, B::AT_UPPER_BOUND}},
+        // SiC Schottky, 10 A: the unbounded optimum is N = 7.95 (IS 7.9 mA); bounded N = 2.
+        {kC4D10120A, {"C4D10120A", 1.530085299e-09, 2.0, 1.98766665, 0.03711227743, 0.08012525725, B::AT_UPPER_BOUND}},
+        // Si rectifier, 3 A, and Si Schottky, 10 A: inside the range.
+        {k1N5404,   {"1N5404",    4.681728333e-10, 1.339885041, 1.331622405, 0.02870266785, 0.006560210134, B::INSIDE}},
+        {kV10PM10,  {"V10PM10-M3/H", 2.124171322e-07, 1.077359174, 1.07071545, 0.01863293122, 0.002867807564, B::INSIDE}},
+    };
+    for (const auto& p : parts) {
+        const json doc = json::parse(p.doc);
+        const SAS::SasLowering low = SAS::sas_lower(doc, kReal, kCard25, "D1");
+        INFO(p.x.label);
+        REQUIRE(low.diodeCard.has_value());
+        CHECK(low.diodeCard->curveTemperature == 25.0);
+        const json& ds = doc.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo");
+        const json& atom = find_component(low.leaf, "D");
+        const json& ads = atom.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo");
+        check_card(*low.diodeCard, ads.at("modelParams"), ds.at("curves").at("forwardVoltageVsCurrent"),
+                   ds.at("electrical").at("forwardCurrent").get<double>(), p.x);
+        // The card CIAS emits is the fitted one (not the single-point IS, N = 1, RS = 1e-6 card).
+        const std::string sub = emitted(low.leaf);
+        INFO(sub);
+        CHECK(sub.find(" N=1 RS=1e-6") == std::string::npos);
+        CHECK(sub.find(" RS=" + [&] { std::ostringstream o; o.precision(10); o << low.diodeCard->seriesResistance;
+                                       return o.str(); }()) != std::string::npos);
+    }
+    // C4D10120A states no curve temperature: the card is bounded at the request's Tj.
+    CHECK(SAS::sas_lower(json::parse(kC4D10120A), kReal, kCard25, "D1").diodeCard->curveTemperatureSource
+          == SAS::DiodeCardTemperatureSource::REQUEST);
+    CHECK(SAS::sas_lower(json::parse(k1N5404), kReal, kCard25, "D1").diodeCard->curveTemperatureSource
+          == SAS::DiodeCardTemperatureSource::CURVE);
+    // The record's stored modelParams (C4D10120A: is 1e-16, n 1.02, rs 0.08, cj0, vj, m, bv) are not carried.
+    const SAS::SasLowering c4d = SAS::sas_lower(json::parse(kC4D10120A), kReal, kCard25, "D1");
+    CHECK(find_component(c4d.leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
+              .at("modelParams").size() == 3);
+    // A PIECEWISE_LINEAR request fits no card.
+    const auto pwl = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
+    CHECK_FALSE(SAS::sas_lower(json::parse(kMUR460), kReal, pwl, "D1").diodeCard.has_value());
+}
+
+TEST_CASE("SAS diode card: MOSFET body diodes (C3M0021120K, IPW60R024CFD7) over [0.1 I_S, I_S]", "[sas][diodecard]") {
+    using B = SAS::DiodeCardEmissionBound;
+    struct Case { const char* doc; double tj; size_t member; Expected x; };
+    const std::vector<Case> cases = {
+        // SiC body diode at V_GS = -4 V, I_S = 90 A. The single-point card was IS = 1.18e-100, N = 1 (60 % off).
+        {kC3M0021120K, 25.0, 0,  {"C3M0021120K 25C", 8.612397364e-32, 2.0, 1.98766665, 0.0238412259, 0.06721149865,
+                                  B::AT_UPPER_BOUND}},
+        {kC3M0021120K, 175.0, 1, {"C3M0021120K 175C", 2.117267256e-18, 2.0, 2.987666642, 0.02123948543, 0.06490534902,
+                                  B::AT_UPPER_BOUND}},
+        // Si superjunction body diode, I_S = 77 A.
+        {kIPW60R024CFD7, 25.0, 0,  {"IPW60R024CFD7 25C", 2.636417963e-11, 1.186831284, 1.179512481, 0.004172517911,
+                                    0.0008636347464, B::INSIDE}},
+        {kIPW60R024CFD7, 125.0, 1, {"IPW60R024CFD7 125C", 4.321762929e-07, 1.17622675, 1.561048922, 0.004192700163,
+                                    0.001216112494, B::INSIDE}},
+    };
+    for (const auto& c : cases) {
+        const json doc = json::parse(c.doc);
+        const SAS::SasLowering low = SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::spice_diode_card(c.tj), "Q1");
+        INFO(c.x.label);
+        REQUIRE(low.bodyDiodeCard.has_value());
+        CHECK(low.bodyDiodeCard->curve.source == SAS::CurveSource::FAMILY_MEMBER);
+        CHECK(low.bodyDiodeCard->curveTemperature == c.tj);
+        CHECK(low.bodyDiodeCard->ratedCurrentSource == SAS::FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT);
+        const json& ds = doc.at("semiconductor").at("mosfet").at("manufacturerInfo").at("datasheetInfo");
+        const json& dbody = find_component(low.leaf, "Dbody");
+        check_card(*low.bodyDiodeCard,
+                   dbody.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo").at("modelParams"),
+                   ds.at("curves").at("bodyDiodeVf").at(c.member),
+                   ds.at("electrical").at("bodyDiodeContinuousCurrent").get<double>(), c.x);
+        // IS stays physical: never the 1e-100 of the single-point card.
+        CHECK(low.bodyDiodeCard->saturationCurrent > 1e-40);
+        CHECK(emitted(low.leaf).find(" N=1 RS=1e-6") == std::string::npos);
+    }
+}
+
+TEST_CASE("SAS diode card: the single-point card the fit replaces misses the curves (root cause)", "[sas][diodecard]") {
+    // The card CIAS built before from one point, IS = I0 exp(-Vf/Vt), N = 1, RS = 1e-6, against the same curves and
+    // the same bound: every one is refused by DIODE_CARD_MAX_RELATIVE_ERROR. Values from diodecard_expected.py.
+    struct Old { const char* label; const char* doc; const char* kind; double is; double maxRel; };
+    // C3M0021120K: Vf + Rd * I_S of its body-diode line at I_S = 90 A (the old Dbody atom's forwardVoltage).
+    const double vfC3M = SAS::sas_lower(json::parse(kC3M0021120K), kReal, kCard25, "Q1").bodyDiode->forwardVoltage
+                         + SAS::sas_lower(json::parse(kC3M0021120K), kReal, kCard25, "Q1").bodyDiode->resistance * 90.0;
+    const double isC3M = 90.0 * std::exp(-vfC3M / SAS::IDEAL_DIODE_VT);
+    CHECK(rel_near(isC3M, 1.18e-100, 0.01));
+    const json c3m = json::parse(kC3M0021120K);
+    CHECK(card_vs_curve(c3m.at("semiconductor").at("mosfet").at("manufacturerInfo").at("datasheetInfo").at("curves")
+                            .at("bodyDiodeVf").at(0), 90.0, isC3M, 1.0, 1e-6).maxRel > 0.5);
+    const json c4d = json::parse(kC4D10120A);
+    const double isC4D = 10.0 * std::exp(-1.5 / SAS::IDEAL_DIODE_VT);
+    const Errors e = card_vs_curve(c4d.at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
+                                       .at("curves").at("forwardVoltageVsCurrent"), 10.0, isC4D, 1.0, 1e-6);
+    CHECK(rel_near(e.maxRel, 0.4404745702, 1e-6));
+    CHECK(e.maxRel > SAS::DIODE_CARD_MAX_RELATIVE_ERROR);
+}
+
+TEST_CASE("SAS diode card: bounds and refusals", "[sas][diodecard][typed]") {
+    using R = SAS::SasErrorReason;
+    auto mur = [](std::vector<double> x, std::vector<double> y) {
+        json d = json::parse(kMUR460);
+        datasheet(d, "diode")["curves"]["forwardVoltageVsCurrent"]["xData"] = x;
+        datasheet(d, "diode")["curves"]["forwardVoltageVsCurrent"]["yData"] = y;
+        return d;
+    };
+    // TEST INPUT: a convex V(I) (1.0 V at 0.4 A rising to 3.0 V at 4 A, steeper at the top). A Shockley junction plus
+    // a series resistance is concave-plus-linear; the best card misses it by 35.4 % (scipy), beyond the 10 % bound.
+    const json convex = mur({0.4, 1.0, 2.0, 3.0, 4.0}, {1.0, 1.05, 1.3, 1.9, 3.0});
+    CHECK(refusal([&] { SAS::sas_lower(convex, kReal, kCard25, "D1"); }) == R::DiodeCardFitNotPhysical);
+    try { SAS::sas_lower(convex, kReal, kCard25, "D1"); }
+    catch (const SAS::SasConversionError& e) {
+        CHECK(e.fields() == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.forwardVoltageVsCurrent"});
+    }
+    // The same curve lowers PIECEWISE_LINEAR (the card is fitted only for SPICE_DIODE_CARD).
+    CHECK_NOTHROW(SAS::sas_lower(convex, kReal,
+                                 SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0), "D1"));
+
+    // TEST INPUT: V = 1.5 Vt(25 C) ln(I / 1e-9 A) - 0.005 Ohm * I, a junction with a NEGATIVE series resistance.
+    // The unbounded optimum has RS = -0.0055 Ohm; the bounded one sits on RS = 0 (N = 1.196, scipy) and is reported.
+    std::vector<double> x, y;
+    const double vt25 = SAS::BOLTZMANN_OVER_Q * 298.15;
+    for (double i : {0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0}) {
+        x.push_back(i);
+        y.push_back(1.5 * vt25 * std::log(i / 1e-9) - 0.005 * i);
+    }
+    const SAS::SasLowering neg = SAS::sas_lower(mur(x, y), kReal, kCard25, "D1");
+    REQUIRE(neg.diodeCard.has_value());
+    CHECK(neg.diodeCard->seriesResistanceAtZero);
+    CHECK(neg.diodeCard->seriesResistance == 0.0);
+    CHECK(neg.diodeCard->emissionBound == SAS::DiodeCardEmissionBound::INSIDE);
+    CHECK(rel_near(neg.diodeCard->emissionCoefficient, 1.1963546819167845, 1e-6));
+    CHECK(neg.diodeCard->maxRelativeError < SAS::DIODE_CARD_MAX_RELATIVE_ERROR);
+
+    // TEST INPUT: an exact N = 1.5 Shockley + 0.05 Ohm curve is recovered (inside every bound). It is stated on the
+    // fit's own 101 samples over [0.4 A, 4 A], so the linear interpolation between curve points adds no error (on the
+    // 10 points above, interpolation alone moves the optimum to N = 1.558, IS = 2.2e-9, scipy).
+    std::vector<double> xe, ye;
+    for (int k = 0; k <= 100; ++k) {
+        const double i = 0.4 + (4.0 - 0.4) * k / 100.0;
+        xe.push_back(i);
+        ye.push_back(1.5 * vt25 * std::log1p(i / 1e-9) + 0.05 * i);
+    }
+    const SAS::SasLowering ex = SAS::sas_lower(mur(xe, ye), kReal, kCard25, "D1");
+    REQUIRE(ex.diodeCard.has_value());
+    CHECK(rel_near(ex.diodeCard->emissionCoefficient, 1.5, 1e-6));
+    CHECK(rel_near(ex.diodeCard->saturationCurrent, 1e-9, 1e-4));
+    CHECK(rel_near(ex.diodeCard->seriesResistance, 0.05, 1e-5));
+    CHECK(ex.diodeCard->emissionBound == SAS::DiodeCardEmissionBound::INSIDE);
+
+    // TEST INPUT: a flatter-than-ideal curve, V = 0.5 Vt ln(I / 1e-12 A): the bounded optimum sits on N = 1.
+    std::vector<double> yl;
+    for (double i : x) yl.push_back(0.5 * vt25 * std::log(i / 1e-12) + 0.01 * i);
+    const SAS::SasLowering lowN = SAS::sas_lower(mur(x, yl), kReal, kCard25, "D1");
+    REQUIRE(lowN.diodeCard.has_value());
+    CHECK(lowN.diodeCard->emissionBound == SAS::DiodeCardEmissionBound::AT_LOWER_BOUND);
+    CHECK(lowN.diodeCard->emissionCoefficient == SAS::DIODE_CARD_N_MIN);
+}

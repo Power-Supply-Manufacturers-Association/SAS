@@ -200,6 +200,126 @@ LinearDiodeFit fit_vf_rd(const SelectedCurve& sc, double iRated, FitCurrentSourc
     return LinearDiodeFit{vf, rd, lo, hi, iRated, src, std::sqrt(ss / nd), n, c.x.size(), sc.selection};
 }
 
+// The SPICE diode card (decision 10, 2026-12-08 evening; see DiodeCardFit in SasConverter.hpp): IS, N, RS of
+// V = N Vt ln(1 + I/IS) + RS I by least squares on V over the Vf + Rd fit's samples, N bounded to
+// [DIODE_CARD_N_MIN, DIODE_CARD_N_MAX] at the curve's junction temperature, RS >= 0. With I/IS >> 1 the law is
+// V = a ln I + b + RS I (a = N Vt, b = -a ln IS), linear in (a, b, RS): a convex quadratic in a box, whose optimum is
+// the best feasible one of the unconstrained optima on each face of the box (interior, a at either bound, RS = 0,
+// both). The error bound is then checked on the exact law (with the 1 +).
+DiodeCardFit fit_diode_card(const SelectedCurve& sc, double iRated, FitCurrentSource src, double requestTj,
+                            const std::string& field, const std::string& name) {
+    const XY& c = sc.xy;
+    const double lo = FIT_RANGE_LOW_FRACTION * iRated, hi = iRated;   // fit_vf_rd refused an uncovered range
+    const size_t n = FIT_RESAMPLE_POINTS;
+    std::vector<double> i(n), v(n), li(n);
+    for (size_t k = 0; k < n; ++k) {
+        i[k] = lo + (hi - lo) * static_cast<double>(k) / static_cast<double>(n - 1);
+        v[k] = interp(c, i[k]);
+        li[k] = std::log(i[k]);
+    }
+    const bool stated = sc.selection.temperature.has_value();
+    const double tC = stated ? *sc.selection.temperature : requestTj;
+    const double vt = BOLTZMANN_OVER_Q * (tC + 273.15);
+    if (!(vt > 0.0) || !std::isfinite(vt))
+        fail(SasErrorReason::DiodeCardFitNotPhysical, {field},
+             "'" + name + "' " + field + ": the junction temperature " + num(tC) + " degC gives no thermal voltage");
+
+    // Least squares of r = v - a*ln(i)*[a fixed] over the free columns among {ln i, 1, i}.
+    struct Cand { double a, b, rs; };
+    auto solve = [&](std::optional<double> aFixed, bool rsZero) -> std::optional<Cand> {
+        std::vector<std::vector<double>> cols;
+        if (!aFixed) cols.push_back(li);
+        cols.push_back(std::vector<double>(n, 1.0));
+        if (!rsZero) cols.push_back(i);
+        const size_t m = cols.size();
+        std::vector<double> rhs(n);
+        for (size_t k = 0; k < n; ++k) rhs[k] = v[k] - (aFixed ? *aFixed * li[k] : 0.0);
+        // Least squares by a QR factorisation (modified Gram-Schmidt): ln I and I are nearly collinear over one
+        // decade, so the normal equations (condition number squared) would lose the digits IS = exp(-b/a) needs.
+        std::vector<std::vector<double>> R(m, std::vector<double>(m, 0.0));
+        for (size_t p = 0; p < m; ++p) {
+            for (size_t q = 0; q < p; ++q) {
+                double d = 0.0;
+                for (size_t k = 0; k < n; ++k) d += cols[q][k] * cols[p][k];
+                R[q][p] = d;
+                for (size_t k = 0; k < n; ++k) cols[p][k] -= d * cols[q][k];
+            }
+            double nn = 0.0;
+            for (size_t k = 0; k < n; ++k) nn += cols[p][k] * cols[p][k];
+            nn = std::sqrt(nn);
+            if (!(nn > 0.0)) return std::nullopt;
+            R[p][p] = nn;
+            for (size_t k = 0; k < n; ++k) cols[p][k] /= nn;
+        }
+        std::vector<double> x(m);
+        for (size_t p = 0; p < m; ++p) {   // Q^T rhs, orthogonalised the same way
+            double d = 0.0;
+            for (size_t k = 0; k < n; ++k) d += cols[p][k] * rhs[k];
+            for (size_t k = 0; k < n; ++k) rhs[k] -= d * cols[p][k];
+            x[p] = d;
+        }
+        for (size_t p = m; p-- > 0;) {     // back substitution R x = Q^T rhs
+            for (size_t q = p + 1; q < m; ++q) x[p] -= R[p][q] * x[q];
+            x[p] /= R[p][p];
+        }
+        size_t at = 0;
+        Cand cd{};
+        cd.a = aFixed ? *aFixed : x[at++];
+        cd.b = x[at++];
+        cd.rs = rsZero ? 0.0 : x[at++];
+        if (!std::isfinite(cd.a) || !std::isfinite(cd.b) || !std::isfinite(cd.rs)) return std::nullopt;
+        return cd;
+    };
+    const double aMin = DIODE_CARD_N_MIN * vt, aMax = DIODE_CARD_N_MAX * vt;
+    std::optional<Cand> best;
+    double bestSs = 0.0;
+    for (const std::optional<double>& af : {std::optional<double>(), std::optional<double>(aMin),
+                                             std::optional<double>(aMax)})
+        for (bool rz : {false, true}) {
+            const auto cd = solve(af, rz);
+            if (!cd) continue;
+            // Feasible: N inside its bounds (a face's a is the bound itself), RS >= 0.
+            if (cd->a < aMin || cd->a > aMax || cd->rs < 0.0) continue;
+            double ss = 0.0;
+            for (size_t k = 0; k < n; ++k) { const double e = v[k] - (cd->a * li[k] + cd->b + cd->rs * i[k]); ss += e * e; }
+            if (!best || ss < bestSs) { best = cd; bestSs = ss; }
+        }
+    if (!best)
+        fail(SasErrorReason::DiodeCardFitNotPhysical, {field},
+             "'" + name + "' " + field + ": no card with N in [" + num(DIODE_CARD_N_MIN) + ", " +
+             num(DIODE_CARD_N_MAX) + "] and RS >= 0 solves the least-squares fit");
+    const double a = best->a;
+    const double is = std::exp(-best->b / a);
+    if (!(is > 0.0) || !std::isfinite(is))
+        fail(SasErrorReason::DiodeCardFitNotPhysical, {field},
+             "'" + name + "' " + field + ": the fitted IS = exp(" + num(-best->b / a) + ") A is not a positive "
+             "finite number");
+    double ss = 0.0, maxAbs = 0.0, maxRel = 0.0;
+    for (size_t k = 0; k < n; ++k) {
+        const double e = a * std::log1p(i[k] / is) + best->rs * i[k] - v[k];
+        ss += e * e;
+        maxAbs = std::max(maxAbs, std::fabs(e));
+        maxRel = std::max(maxRel, std::fabs(e) / v[k]);
+    }
+    if (!(maxRel <= DIODE_CARD_MAX_RELATIVE_ERROR))
+        fail(SasErrorReason::DiodeCardFitNotPhysical, {field},
+             "'" + name + "' " + field + ": the best card (IS " + num(is) + " A, N " + num(a / vt) + ", RS " +
+             num(best->rs) + " Ohm) misses the curve by " + num(100.0 * maxRel) + " % over " + num(lo) + " .. " +
+             num(hi) + " A; the bound is " + num(100.0 * DIODE_CARD_MAX_RELATIVE_ERROR) + " %");
+    const double nJ = a / vt;
+    DiodeCardEmissionBound eb = DiodeCardEmissionBound::INSIDE;
+    if (a == aMin) eb = DiodeCardEmissionBound::AT_LOWER_BOUND;
+    else if (a == aMax) eb = DiodeCardEmissionBound::AT_UPPER_BOUND;
+    return DiodeCardFit{is, nJ, a / IDEAL_DIODE_VT, best->rs, eb, best->rs == 0.0, tC,
+                        stated ? DiodeCardTemperatureSource::CURVE : DiodeCardTemperatureSource::REQUEST,
+                        lo, hi, src, std::sqrt(ss / static_cast<double>(n)), maxAbs, maxRel, n, sc.selection};
+}
+
+// The card as the atom states it: datasheetInfo.modelParams {is, n, rs} (SAS diode.json modelParams).
+json card_model_params(const DiodeCardFit& f) {
+    return json{{"is", f.saturationCurrent}, {"n", f.cardEmissionCoefficient}, {"rs", f.seriesResistance}};
+}
+
 // The forward curve of a discrete diode (D11): I_F [A] -> V_F [V], currents > 0 and strictly ascending, V_F > 0.
 SelectedCurve diode_forward_curve(const json& ds, const std::string& name, double tj) {
     const CurveReasons r{SasErrorReason::DiodeCurveMissing, SasErrorReason::DiodeCurveInvalid};
@@ -380,6 +500,11 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
         bel["forwardVoltage"] = vClamp;
         bel["forwardVoltageAt"] = iRated;
         dbody = embedded_diode_atom(dev, bel, curve_json(bd, "Forward current [A]", "Forward voltage [V]"));
+        // The card itself (decision 10, 2026-12-08 evening): IS, N, RS fitted to the curve over [0.1 I_S, I_S].
+        out.bodyDiodeCard = fit_diode_card(bd, iRated, FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT, tj, bdField,
+                                           name);
+        dbody["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] =
+            card_model_params(*out.bodyDiodeCard);
     }
     return {make_pwl_charge_atom(vq), dbody};
 }
@@ -515,7 +640,18 @@ const LinearDiodeFit& diode_fit(const json& ds, const std::string& name, const S
         src = FitCurrentSource::FORWARD_CURRENT;
     }
     out.diode = fit_vf_rd(c, i, src, CURVES + "forwardVoltageVsCurrent", name);
+    if (rq.diodeModel() == DiodeModel::SPICE_DIODE_CARD)
+        out.diodeCard = fit_diode_card(c, i, src, rq.junctionTemperature().value(), CURVES + "forwardVoltageVsCurrent",
+                                       name);
     return *out.diode;
+}
+
+// SPICE_DIODE_CARD atom of a real diode: the record itself with its modelParams replaced by the fitted card
+// {is, n, rs} (the stored modelParams are not the card: a DATASHEET lowering models the datasheet curve).
+json diode_card_atom(const json& peas, const DiodeCardFit& card) {
+    json atom = record_atom(peas, "diode");
+    atom["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] = card_model_params(card);
+    return atom;
 }
 
 // The ideal diode has no forward curve: a PIECEWISE_LINEAR request cannot be met (S10 open point 2).
@@ -547,7 +683,7 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLower
                  "real diode '" + name + "': electrical.forwardVoltage missing");
         const LinearDiodeFit& fit = diode_fit(*datasheet_info(peas.at("semiconductor").at("diode")), name, rq, out);
         atom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
-                                                               : record_atom(peas, "diode");
+                                                               : diode_card_atom(peas, *out.diodeCard);
     } else {
         // The requirements seed. A diode that is not selected yet may state the junction capacitance it is
         // designed with (inputs.designRequirements.junctionCapacitance at junctionCapacitanceVr); the seed
@@ -685,7 +821,7 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
     const MultiDiodeTopology& t = multi_diode_topology(diode, name);
     // Each diode's atom. Real: the record's electrical block and curve describe ONE diode of the package (per the
     // schema), so every diode gets the same atom: the piecewise-linear diode fitted to that curve, or the record
-    // itself (the CIAS card is built from its per-diode Vf point). Ideal: the requirements seed. The count is the
+    // itself with the card fitted to that curve (modelParams {is, n, rs}). Ideal: the requirements seed. The count is the
     // leaf's structure, not an atom field.
     json diodeAtom;
     if (fidelity.is_real()) {
@@ -699,7 +835,7 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
                  "real diode '" + name + "': electrical.forwardVoltage missing");
         const LinearDiodeFit& fit = diode_fit(ds, name, rq, out);
         diodeAtom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
-                                                                    : record_atom(peas, "diode");
+                                                                    : diode_card_atom(peas, *out.diodeCard);
     } else {
         refuse_ideal_pwl(rq, name);
         diodeAtom = seed_atom(peas, "diode", name);
