@@ -99,7 +99,7 @@ void check_card(const SAS::DiodeCardFit& f, const json& modelParams, const json&
     CHECK(rel_near(f.rmsError, e.rms, 1e-9));
 }
 
-const SAS::SasLoweringRequest kCard25 = SAS::SasLoweringRequest::spice_diode_card(25.0);
+const SAS::SasLoweringRequest kCard25 = SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
 const Fidelity kReal(Fidelity::Origin::DATASHEET);
 
 } // namespace
@@ -144,7 +144,7 @@ TEST_CASE("SAS diode card: discrete diodes fitted to their curve over [0.1 I_F, 
     CHECK(find_component(c4d.leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
               .at("modelParams").size() == 3);
     // A PIECEWISE_LINEAR request fits no card.
-    const auto pwl = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
+    const auto pwl = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
     CHECK_FALSE(SAS::sas_lower(json::parse(kMUR460), kReal, pwl, "D1").diodeCard.has_value());
 }
 
@@ -165,7 +165,7 @@ TEST_CASE("SAS diode card: MOSFET body diodes (C3M0021120K, IPW60R024CFD7) over 
     };
     for (const auto& c : cases) {
         const json doc = json::parse(c.doc);
-        const SAS::SasLowering low = SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::spice_diode_card(c.tj), "Q1");
+        const SAS::SasLowering low = SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::spice_diode_card(c.tj, SAS::CossModel::PIECEWISE_LINEAR_CHARGE), "Q1");
         INFO(c.x.label);
         REQUIRE(low.bodyDiodeCard.has_value());
         CHECK(low.bodyDiodeCard->curve.source == SAS::CurveSource::FAMILY_MEMBER);
@@ -221,7 +221,7 @@ TEST_CASE("SAS diode card: bounds and refusals", "[sas][diodecard][typed]") {
     }
     // The same curve lowers PIECEWISE_LINEAR (the card is fitted only for SPICE_DIODE_CARD).
     CHECK_NOTHROW(SAS::sas_lower(convex, kReal,
-                                 SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0), "D1"));
+                                 SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE), "D1"));
 
     // TEST INPUT: V = 1.5 Vt(25 C) ln(I / 1e-9 A) - 0.005 Ohm * I, a junction with a NEGATIVE series resistance.
     // The unbounded optimum has RS = -0.0055 Ohm; the bounded one sits on RS = 0 (N = 1.196, scipy) and is reported.
@@ -396,6 +396,6 @@ TEST_CASE("SAS TVS: what the model needs and is not stated is refused with a typ
     // The piecewise-linear atom has no breakdown.
     CHECK(refusal([&] {
               SAS::sas_lower(json::parse(k5_0SMDJ75A), kReal,
-                             SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0), "TVS1");
+                             SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE), "TVS1");
           }) == R::PiecewiseLinearDiodeNotAvailable);
 }

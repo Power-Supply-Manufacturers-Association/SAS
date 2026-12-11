@@ -21,8 +21,10 @@ using PEAS::Fidelity;
 #define CHECK_MSG(cond, ...) do { INFO(__VA_ARGS__); CHECK(cond); } while (0)
 
 // Every lowering states its request (decisions of 2026-12-08, no default). The tests written before the request
-// existed describe the SPICE diode card lowering (Kirchhoff's) at 25 degC (D19's v1 temperature); they state it here.
-static const SAS::SasLoweringRequest kCard = SAS::SasLoweringRequest::spice_diode_card(25.0);
+// existed describe the SPICE diode card lowering (Kirchhoff's) at 25 degC (D19's v1 temperature) with the
+// piecewiseLinearCharge Coss (the only Coss model before decision 1 of 2026-12-08 evening); they state it here.
+static const SAS::SasLoweringRequest kCard =
+    SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
 
 // ABT #3021 (WP0 A part 2) helper. Non-aborting: the reason enum of the SasConversionError the call throws, or an
 // empty optional when it does not throw one (that fails the CHECK it feeds, and the test case goes on), so every
@@ -957,7 +959,7 @@ TEST_CASE("SAS curve family at the junction temperature: member, interpolation, 
 
     // 75 C: linear in temperature between the two members at every current of either (here the same currents),
     // fit over [4.6, 46] A. Expected values recomputed independently (numpy, .wp0a/scripts/wp0a3_expected.py).
-    const SAS::SasLowering i75 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(75.0));
+    const SAS::SasLowering i75 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(75.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE));
     REQUIRE(i75.bodyDiode.has_value());
     CHECK(i75.bodyDiode->curve.source == SAS::CurveSource::FAMILY_INTERPOLATED);
     CHECK(i75.bodyDiode->curve.temperature == std::optional<double>(75.0));
@@ -975,14 +977,14 @@ TEST_CASE("SAS curve family at the junction temperature: member, interpolation, 
         CHECK(near(fc.at("yData").at(k).get<double>(), 0.5 * (kBd25V[k] + kBd125V[k]), 1e-12));
 
     // At a member's own temperature: that member.
-    const SAS::SasLowering m125 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(125.0));
+    const SAS::SasLowering m125 = SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(125.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE));
     CHECK(m125.bodyDiode->curve.source == SAS::CurveSource::FAMILY_MEMBER);
     CHECK(near(m125.bodyDiode->forwardVoltage, 0.581455834, 1e-6));
     CHECK(near(m125.bodyDiode->resistance, 0.008511805308, 1e-6));
 
     // Outside the measured range [25, 125] C: refused, no extrapolation.
     for (double tj : {150.0, 0.0}) {
-        auto e = wp0a::catch_error([&] { SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(tj)); });
+        auto e = wp0a::catch_error([&] { SAS::sas_lower(fam, real, SAS::SasLoweringRequest::spice_diode_card(tj, SAS::CossModel::PIECEWISE_LINEAR_CHARGE)); });
         CHECK(wp0a::reason_of(e) == R::CurveFamilyTemperatureOutsideRange);
         CHECK(wp0a::fields_of(e) == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.bodyDiodeVf"});
     }
@@ -1001,7 +1003,7 @@ TEST_CASE("SAS curve family at the junction temperature: member, interpolation, 
     json apart = fam;
     ds_of(apart, "mosfet")["curves"]["bodyDiodeVf"] =
         json::array({bd_curve({1.0, 2.0}, {0.7, 0.8}, 25.0), bd_curve({3.0, 4.0}, {0.6, 0.7}, 125.0)});
-    CHECK(refusal([&] { SAS::sas_lower(apart, real, SAS::SasLoweringRequest::spice_diode_card(75.0)); })
+    CHECK(refusal([&] { SAS::sas_lower(apart, real, SAS::SasLoweringRequest::spice_diode_card(75.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE)); })
           == R::CurveFamilyMembersDoNotOverlap);
     // A family member's temperature may be stated as conditions.junctionTemperature.
     json tjKey = fam;
@@ -1083,12 +1085,222 @@ TEST_CASE("SAS Coss curve below 0 V: measured Q(v<0) (synthetic test input)", "[
     CHECK(near(pb.at(1).at("charge").get<double>(), 7.5e-9, 1e-9));
 }
 
+// ═══ Decisions 1 and 2 of 2026-12-08 evening: the Coss model is a request enum; piecewiseLinearCapacitance ═════
+// (PEAS nature piecewiseLinearCapacitance: the measured C(v) points, C linear between them). Below the curve the FIRST
+// MEASURED C is carried on to the D39 v_min. Fixtures: IPW60R024CFD7 (600 V superjunction, the 21.83 -> 22.15 V
+// cliff) and C3M0021120K (1200 V SiC), TAS records verbatim (plcap_fixtures.inc). Expected numbers recomputed
+// independently in Python from the same records (numpy: np.interp + np.polyfit over 101 uniform currents on
+// [0.1 I_S, I_S] of the 25 degC body-diode member; trapezoid Q).
+namespace plcap {
+#include "plcap_fixtures.inc"
+using wp0a2::near;
+using wp0a2::find_component;
+const SAS::SasLoweringRequest kCap =
+    SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE);
+struct Expect { const char* label; const char* record; double vMin; double cFirst; double qLast; double qMinCharge;
+                double qMinCapacitance; };
+// vMin = -(Vf + Rd * I_S); qMinCharge = the piecewiseLinearCharge D39 point's charge (first-segment mean carried
+// down); qMinCapacitance = -C_first * (v_first - v_min), the charge the new model gives at v_min.
+const std::vector<Expect> kParts = {
+    {"IPW60R024CFD7", kIPW60R024CFD7, -1.203751078, 1.216e-07, 1.09143988e-06, -1.315425709e-07, -1.591441311e-07},
+    {"C3M0021120K", kC3M0021120K, -6.064688492, 4.882e-09, 3.2205294e-07, -2.95617786e-08, -2.988622968e-08},
+};
+// The record's own cossVsVds (x = V_DS [V], y = C_oss [F]).
+std::pair<std::vector<double>, std::vector<double>> measured(const json& doc) {
+    const json& c = doc.at("semiconductor").at("mosfet").at("manufacturerInfo").at("datasheetInfo")
+                        .at("curves").at("cossVsVds");
+    return {c.at("xData").get<std::vector<double>>(), c.at("yData").get<std::vector<double>>()};
+}
+} // namespace plcap
+
+TEST_CASE("SAS Coss model PIECEWISE_LINEAR_CAPACITANCE on real parts: the measured C(v), first C below the curve", "[sas][plcap][mosfet]") {
+    using namespace plcap;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const char* dump = std::getenv("SAS_DUMP_PLCAP_LEAVES");
+    std::ofstream out;
+    if (dump) out.open(dump);
+    for (const auto& e : kParts) {
+        INFO(e.label);
+        const json doc = json::parse(e.record);
+        const auto [mx, my] = measured(doc);
+        const SAS::SasLowering cap = SAS::sas_lower(doc, real, kCap, "Q1");
+        const SAS::SasLowering chg = SAS::sas_lower(doc, real, kCard, "Q1");
+
+        // What the lowering decided.
+        REQUIRE(cap.coss.has_value());
+        CHECK(cap.coss->model == SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE);
+        CHECK(chg.coss->model == SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
+        CHECK(cap.coss->coverage == SAS::CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT);   // both start above 0 V
+        CHECK(cap.coss->belowZeroModel == SAS::CossBelowZeroModel::FIRST_POINT_CAPACITANCE);
+        CHECK(chg.coss->belowZeroModel == SAS::CossBelowZeroModel::LINEAR_FIRST_SEGMENT);
+        CHECK(near(cap.coss->belowZeroVoltage, e.vMin, 1e-6));
+        CHECK(cap.coss->belowZeroVoltage == chg.coss->belowZeroVoltage);   // the same v_min as D39
+        REQUIRE(cap.coss->belowZeroCapacitance.has_value());
+        CHECK(*cap.coss->belowZeroCapacitance == my.front());              // the FIRST MEASURED C ...
+        CHECK(*cap.coss->belowZeroCapacitance == e.cFirst);                // ... 121.6 nF on IPW60R024CFD7
+        CHECK(*chg.coss->belowZeroCapacitance != e.cFirst);                // (the charge model carries the mean)
+
+        // The atom: piecewiseLinearCapacitance, (v_min, C_first) then exactly the measured points.
+        const json* coss = find_component(cap.leaf, "Coss");
+        REQUIRE(coss != nullptr);
+        CHECK(coss->at("behavioral").at("nature") == "piecewiseLinearCapacitance");
+        CHECK(coss->at("inputs") == json{{"designRequirements", json::object()}});
+        const json& pts = coss->at("behavioral").at("points");
+        REQUIRE(pts.size() == mx.size() + 1);
+        CHECK(pts.at(0).at("voltage").get<double>() == cap.coss->belowZeroVoltage);
+        CHECK(pts.at(0).at("capacitance").get<double>() == my.front());
+        for (size_t k = 0; k < mx.size(); ++k) {
+            INFO("measured point " << k);
+            CHECK(pts.at(k + 1).at("voltage").get<double>() == mx[k]);
+            CHECK(pts.at(k + 1).at("capacitance").get<double>() == my[k]);
+            CHECK(pts.at(k + 1).size() == 2);
+        }
+
+        // Q at the measured points: the exact integral of the linear C (the trapezoid of the atom's own points),
+        // referenced to the first measured point, equals today's piecewiseLinearCharge table to rounding.
+        const json& qp = find_component(chg.leaf, "Coss")->at("behavioral").at("points");
+        REQUIRE(qp.size() == pts.size());
+        double q = 0.0;
+        for (size_t k = 1; k < pts.size(); ++k) {
+            INFO("point " << k);
+            if (k > 1)
+                q += 0.5 * (pts.at(k - 1).at("capacitance").get<double>() + pts.at(k).at("capacitance").get<double>()) *
+                     (pts.at(k).at("voltage").get<double>() - pts.at(k - 1).at("voltage").get<double>());
+            CHECK(qp.at(k).at("voltage").get<double>() == pts.at(k).at("voltage").get<double>());
+            CHECK(std::fabs(q - qp.at(k).at("charge").get<double>()) <= 1e-12 * e.qLast);
+        }
+        CHECK(near(q, e.qLast, 1e-9));   // and the independent Python trapezoid
+        // Below the curve the two models differ by decision 2: the charge at v_min.
+        const double cv0 = pts.at(0).at("capacitance").get<double>() *
+                           (pts.at(1).at("voltage").get<double>() - pts.at(0).at("voltage").get<double>());
+        CHECK(near(-cv0, e.qMinCapacitance, 1e-6));
+        CHECK(near(qp.at(0).at("charge").get<double>(), e.qMinCharge, 1e-6));
+
+        // Only the Coss atom depends on the Coss model.
+        CHECK(*find_component(cap.leaf, "Q") == *find_component(chg.leaf, "Q"));
+        CHECK(*find_component(cap.leaf, "Dbody") == *find_component(chg.leaf, "Dbody"));
+        CHECK(cap.leaf.at("connections") == chg.leaf.at("connections"));
+        CHECK(cap.leaf == SAS::sas_to_cias(doc, real, kCap, "Q1"));
+        // The same with the S10 diode model.
+        const auto openCap = SAS::SasLoweringRequest::piecewise_linear_diode(
+            SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE);
+        CHECK(*find_component(SAS::sas_to_cias(doc, real, openCap, "Q1"), "Coss") == *coss);
+
+        // The CIAS emitter on origin/main does not know the nature yet: it refuses with its typed reason (landing
+        // order: CIAS learns piecewiseLinearCapacitance before any deck asks SAS for it).
+        std::optional<CIAS::CiasConversionReason> cias;
+        try { (void)emitted(cap.leaf); } catch (const CIAS::CiasConversionError& x) { cias = x.reason(); }
+        CHECK(cias == std::optional<CIAS::CiasConversionReason>(CIAS::CiasConversionReason::UnknownNature));
+
+        // PEAS JSON-Schema check of every atom: validate_atoms.py on the file this writes when set.
+        if (dump) {
+            out << json{{"label", std::string(e.label) + " capacitance"}, {"leaf", cap.leaf}}.dump() << "\n";
+            out << json{{"label", std::string(e.label) + " capacitance pwl-diode"},
+                        {"leaf", SAS::sas_to_cias(doc, real, openCap, "Q1")}}.dump() << "\n";
+            out << json{{"label", std::string(e.label) + " charge"}, {"leaf", chg.leaf}}.dump() << "\n";
+        }
+    }
+}
+
+TEST_CASE("SAS Coss model PIECEWISE_LINEAR_CAPACITANCE below 0 V and zero C (synthetic test input)", "[sas][plcap][mosfet]") {
+    using namespace plcap;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    auto with = [](const std::function<void(json&)>& edit) {
+        json d = wp0a2::synthetic_mosfet(); edit(wp0a2::ds_of(d, "mosfet")); return d; };
+    // v_min = -1.0 V (synthetic body diode). Curve from -0.5 V: measured down to -0.5 V, C 1e-9 F (its first point)
+    // carried on to -1 V.
+    const SAS::SasLowering a = SAS::sas_lower(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {-0.5, 10, 100}; }),
+                                              real, kCap);
+    CHECK(a.coss->belowZeroModel == SAS::CossBelowZeroModel::MEASURED_THEN_FIRST_POINT_CAPACITANCE);
+    CHECK(a.coss->coverage == SAS::CossChargeCoverage::FROM_ZERO);
+    CHECK(a.coss->belowZeroCapacitance == std::optional<double>(1e-9));
+    const json& pa = find_component(a.leaf, "Coss")->at("behavioral").at("points");
+    REQUIRE(pa.size() == 4);
+    CHECK(near(pa.at(0).at("voltage").get<double>(), -1.0, 1e-12));
+    CHECK(pa.at(0).at("capacitance") == 1e-9);
+    CHECK(pa.at(1) == json{{"voltage", -0.5}, {"capacitance", 1e-9}});
+    CHECK(pa.at(3) == json{{"voltage", 100}, {"capacitance", 1e-10}});
+    // Curve from -2 V, below v_min: the measured curve only, no extension, no carried capacitance.
+    const SAS::SasLowering b = SAS::sas_lower(with([](json& ds) { ds["curves"]["cossVsVds"]["xData"] = {-2.0, 10, 100}; }),
+                                              real, kCap);
+    CHECK(b.coss->belowZeroModel == SAS::CossBelowZeroModel::MEASURED);
+    CHECK_FALSE(b.coss->belowZeroCapacitance.has_value());
+    const json& pb = find_component(b.leaf, "Coss")->at("behavioral").at("points");
+    REQUIRE(pb.size() == 3);
+    CHECK(pb.at(0) == json{{"voltage", -2.0}, {"capacitance", 1e-9}});
+    // From 0.5 V (D10): the first C carried from 0.5 V down to v_min.
+    const SAS::SasLowering c = SAS::sas_lower(wp0a2::synthetic_mosfet(), real, kCap);
+    CHECK(c.coss->belowZeroModel == SAS::CossBelowZeroModel::FIRST_POINT_CAPACITANCE);
+    CHECK(c.coss->coverage == SAS::CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT);
+    const json& pc = find_component(c.leaf, "Coss")->at("behavioral").at("points");
+    REQUIRE(pc.size() == 4);
+    CHECK(pc.at(0).at("capacitance") == 1e-9);
+    CHECK(pc.at(1) == json{{"voltage", 0.5}, {"capacitance", 1e-9}});
+
+    // A zero capacitance: the charge model takes it (C >= 0), the capacitance atom cannot (C > 0).
+    const json zero = with([](json& ds) { ds["curves"]["cossVsVds"]["yData"] = {1e-9, 5e-10, 0.0}; });
+    CHECK(refusal([&] { SAS::sas_to_cias(zero, real, kCap); }) == R::CossCapacitanceNotPositive);
+    CHECK(wp0a2::refusal_fields([&] { SAS::sas_to_cias(zero, real, kCap); })
+          == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.cossVsVds"});
+    CHECK_NOTHROW(SAS::sas_to_cias(zero, real, kCard));
+    // A negative one is refused by both, as before.
+    const json neg = with([](json& ds) { ds["curves"]["cossVsVds"]["yData"] = {1e-9, -5e-10, 1e-10}; });
+    CHECK(refusal([&] { SAS::sas_to_cias(neg, real, kCap); }) == R::CossCurveInvalid);
+}
+
+TEST_CASE("SAS Coss model: stated in the request, required by DATASHEET MOSFETs with a Coss curve only", "[sas][plcap][request]") {
+    using namespace plcap;
+    using R = SAS::SasErrorReason;
+    // request_from_json: both names; absent -> not stated; anything else -> InvalidRequest naming cossModel.
+    CHECK(SAS::request_from_json(json::parse(R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,
+              "cossModel":"PIECEWISE_LINEAR_CAPACITANCE"})")).cossModel()
+          == std::optional<SAS::CossModel>(SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE));
+    CHECK(SAS::request_from_json(json::parse(R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,
+              "cossModel":"PIECEWISE_LINEAR_CHARGE","offState":{"kind":"open"}})")).cossModel()
+          == std::optional<SAS::CossModel>(SAS::CossModel::PIECEWISE_LINEAR_CHARGE));
+    const auto noCossJson = SAS::request_from_json(json::parse(R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25})"));
+    CHECK_FALSE(noCossJson.cossModel().has_value());
+    for (const char* text : {R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,"cossModel":"PWL"})",
+                             R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,"cossModel":1})",
+                             R"({"diodeModel":"SPICE_DIODE_CARD","junctionTemperature":25,"cossModel":null})",
+                             R"({"diodeModel":"PIECEWISE_LINEAR","junctionTemperature":25,"offState":{"kind":"open"},
+                                 "cossModel":"piecewiseLinearCapacitance"})"}) {
+        INFO(text);
+        auto e = wp0a::catch_error([&] { SAS::request_from_json(json::parse(text)); });
+        CHECK(wp0a::reason_of(e) == R::InvalidRequest);
+        CHECK(wp0a::fields_of(e) == std::vector<std::string>{"cossModel"});
+    }
+
+    // A DATASHEET MOSFET with a Coss curve refuses a request without a Coss model (no default), naming the field.
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const auto cardNoCoss = SAS::SasLoweringRequest::spice_diode_card(25.0, std::nullopt);
+    const auto openNoCoss = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, std::nullopt);
+    for (const char* rec : {kIPW60R024CFD7, kC3M0021120K}) {
+        for (const auto* rq : {&cardNoCoss, &openNoCoss, &noCossJson}) {
+            auto e = wp0a::catch_error([&] { SAS::sas_lower(json::parse(rec), real, *rq, "Q1"); });
+            CHECK(wp0a::reason_of(e) == R::CossModelNotStated);
+            CHECK(wp0a::fields_of(e) == std::vector<std::string>{"cossModel"});
+        }
+    }
+    // Without a Coss curve the curve is what is missing, not the model.
+    json noCurve = json::parse(kIPW60R024CFD7);
+    wp0a2::ds_of(noCurve, "mosfet")["curves"].erase("cossVsVds");
+    CHECK(refusal([&] { SAS::sas_to_cias(noCurve, real, cardNoCoss); }) == R::CossCurveMissing);
+    // Lowerings that never read it: a DATASHEET diode, a REQUIREMENTS (ideal) MOSFET of the same record.
+    CHECK(SAS::sas_to_cias(json::parse(wp0a2::kMUR460), real, cardNoCoss, "D1")
+          == SAS::sas_to_cias(json::parse(wp0a2::kMUR460), real, kCard, "D1"));
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    CHECK(SAS::sas_to_cias(json::parse(kIPW60R024CFD7), ideal, cardNoCoss, "Q1")
+          == SAS::sas_to_cias(json::parse(kIPW60R024CFD7), ideal, kCard, "Q1"));
+}
+
 TEST_CASE("SAS diode model PIECEWISE_LINEAR: the S10 atom, emitted as an exact B-source", "[sas][wp0a2][pwl]") {
     using namespace wp0a2;
     using R = SAS::SasErrorReason;
     const Fidelity real(Fidelity::Origin::DATASHEET);
-    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
-    const auto gpar = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::parallel_conductance(1e-9), 25.0);
+    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
+    const auto gpar = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::parallel_conductance(1e-9), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
     auto check_pwl = [](const json& atom, double vf, double rd) {
         const json& b = atom.at("behavioral");
         CHECK(b.at("nature") == "piecewiseLinearDiode");
@@ -1162,8 +1374,8 @@ TEST_CASE("SAS lowering request: named constructors and request_from_json refusa
         CHECK(wp0a::reason_of(e) == R::InvalidRequest);
         CHECK(wp0a::fields_of(e) == fields);
     }
-    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::nan("")); }) == R::InvalidRequest);
-    CHECK(refusal([&] { SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), INFINITY); })
+    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::nan(""), SAS::CossModel::PIECEWISE_LINEAR_CHARGE); }) == R::InvalidRequest);
+    CHECK(refusal([&] { SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), INFINITY, SAS::CossModel::PIECEWISE_LINEAR_CHARGE); })
           == R::InvalidRequest);
 }
 
@@ -1172,8 +1384,8 @@ TEST_CASE("SAS junction temperature: optional for ideal lowerings, required by D
     // with JunctionTemperatureNotStated, a REQUIREMENTS (ideal) lowering never reads it.
     using namespace wp0a2;
     using R = SAS::SasErrorReason;
-    const auto cardNoTj = SAS::SasLoweringRequest::spice_diode_card(std::nullopt);
-    const auto openNoTj = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), std::nullopt);
+    const auto cardNoTj = SAS::SasLoweringRequest::spice_diode_card(std::nullopt, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
+    const auto openNoTj = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), std::nullopt, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
     CHECK_FALSE(cardNoTj.junctionTemperature().has_value());
     const auto fromJson = SAS::request_from_json(json::parse(R"({"diodeModel":"SPICE_DIODE_CARD"})"));
     CHECK_FALSE(fromJson.junctionTemperature().has_value());
@@ -1218,7 +1430,7 @@ TEST_CASE("SAS junction temperature: optional for ideal lowerings, required by D
     // The same parts lower once the temperature is stated (MUR460: its single 25 degC curve).
     CHECK(SAS::sas_lower(json::parse(kMUR460), real, kCard, "D1").diode.has_value());
     // A stated temperature must still be finite.
-    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::optional<double>(NAN)); }) == R::InvalidRequest);
+    CHECK(refusal([&] { SAS::SasLoweringRequest::spice_diode_card(std::optional<double>(NAN), SAS::CossModel::PIECEWISE_LINEAR_CHARGE); }) == R::InvalidRequest);
 }
 
 TEST_CASE("SAS DATASHEET leaves are well-formed CIAS bricks and emit", "[sas][wp0a2][valid]") {
@@ -1227,7 +1439,7 @@ TEST_CASE("SAS DATASHEET leaves are well-formed CIAS bricks and emit", "[sas][wp
     // .wp0a/bench/validate (validate_atoms.py), fed by the SAS_DUMP_LEAVES file this test writes when set.
     using namespace wp0a2;
     const Fidelity real(Fidelity::Origin::DATASHEET);
-    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0);
+    const auto open = SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE);
     const std::vector<std::tuple<std::string, json, SAS::SasLoweringRequest>> cases = {
         {"IPP65R045C7 card", ipp045_with_body_diode(), kCard},
         {"IPP65R045C7 pwl", ipp045_with_body_diode(), open},

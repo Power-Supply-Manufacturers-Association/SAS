@@ -421,6 +421,14 @@ json make_pwl_charge_atom(const std::vector<std::pair<double, double>>& vq) {
                 {"inputs", {{"designRequirements", json::object()}}}};
 }
 
+// The PEAS behavioral piecewiseLinearCapacitance atom (PEAS peas.json, nature piecewiseLinearCapacitance; pins 1, 2).
+json make_pwl_capacitance_atom(const std::vector<std::pair<double, double>>& vc) {
+    json points = json::array();
+    for (const auto& [v, c] : vc) points.push_back(json{{"voltage", v}, {"capacitance", c}});
+    return json{{"behavioral", {{"nature", "piecewiseLinearCapacitance"}, {"points", points}}},
+                {"inputs", {{"designRequirements", json::object()}}}};
+}
+
 // DATASHEET Coss and body diode of a MOSFET (see SasConverter.hpp). Fills out.coss / out.bodyDiode and returns the
 // two atoms (Coss, Dbody).
 std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& name, const SasLoweringRequest& rq,
@@ -433,6 +441,12 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     const std::string cossField = CURVES + "cossVsVds";
     const SelectedCurve cossSel = select_curve(ds, "cossVsVds", cr, name, tj);
     const XY& coss = cossSel.xy;
+    // The part has a Coss curve: the request must say which model it is lowered to (decision 1, 2026-12-08 evening).
+    if (!rq.cossModel())
+        fail(SasErrorReason::CossModelNotStated, {"cossModel"},
+             "DATASHEET lowering of MOSFET '" + name + "' (it has a cossVsVds curve) needs the request's Coss model; "
+             "the request states none");
+    const CossModel cossModel = *rq.cossModel();
     if (coss.x.front() > 1.0)
         fail(SasErrorReason::CossCurveStartsAbove1V, {cossField},
              "'" + name + "' cossVsVds starts at " + num(coss.x.front()) + " V, above the 1 V limit (D10)");
@@ -440,6 +454,12 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
         if (coss.y[k] < 0.0)
             fail(SasErrorReason::CossCurveInvalid, {cossField},
                  "'" + name + "' cossVsVds point " + std::to_string(k) + " has a negative capacitance");
+    if (cossModel == CossModel::PIECEWISE_LINEAR_CAPACITANCE)
+        for (size_t k = 0; k < coss.y.size(); ++k)
+            if (!(coss.y[k] > 0.0))
+                fail(SasErrorReason::CossCapacitanceNotPositive, {cossField},
+                     "'" + name + "' cossVsVds point " + std::to_string(k) + " has a zero capacitance; the "
+                     "piecewiseLinearCapacitance atom needs C > 0 at every point");
 
     // Body diode curve: x = I_SD [A], y = V_SD [V] (SAS docs/schema.md, bodyDiodeVf)
     const CurveReasons br{SasErrorReason::BodyDiodeCurveMissing, SasErrorReason::BodyDiodeCurveInvalid};
@@ -456,37 +476,61 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     const double vClamp = fit.forwardVoltage + fit.resistance * iRated;
     const double vMin = -vClamp;
 
-    // Q(v) at the curve's own voltages, trapezoidal, Q = 0 at the first point.
-    std::vector<std::pair<double, double>> curveQ;
-    curveQ.reserve(coss.x.size());
-    double q = 0.0;
-    for (size_t k = 0; k < coss.x.size(); ++k) {
-        if (k > 0) q += 0.5 * (coss.y[k - 1] + coss.y[k]) * (coss.x[k] - coss.x[k - 1]);
-        curveQ.emplace_back(coss.x[k], q);
-    }
-    // A curve that goes below 0 V (decision (d)): Q = 0 at 0 V on the atom's own linear interpolation of Q.
-    if (coss.x.front() < 0.0) {
-        XY qv;
-        for (const auto& [v, qq] : curveQ) { qv.x.push_back(v); qv.y.push_back(qq); }
-        const double q0 = coss.x.back() < 0.0 ? qv.y.back() : interp(qv, 0.0);
-        for (auto& p : curveQ) p.second -= q0;
-    }
-    std::vector<std::pair<double, double>> vq;
-    vq.reserve(coss.x.size() + 1);
-    CossBelowZeroModel model;
-    std::optional<double> c0;
-    if (coss.x.front() <= vMin) {
-        model = CossBelowZeroModel::MEASURED;
+    const CossChargeCoverage coverage = coss.x.front() <= 0.0 ? CossChargeCoverage::FROM_ZERO
+                                                               : CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT;
+    json cossAtom;
+    if (cossModel == CossModel::PIECEWISE_LINEAR_CAPACITANCE) {
+        // The measured points as they are; below the curve, the first measured C carried on to v_min (decision 2,
+        // 2026-12-08 evening), unless the curve already reaches v_min.
+        std::vector<std::pair<double, double>> vc;
+        vc.reserve(coss.x.size() + 1);
+        CossBelowZeroModel model;
+        std::optional<double> cFirst;
+        if (coss.x.front() <= vMin) {
+            model = CossBelowZeroModel::MEASURED;
+        } else {
+            cFirst = coss.y.front();
+            vc.emplace_back(vMin, *cFirst);
+            model = coss.x.front() < 0.0 ? CossBelowZeroModel::MEASURED_THEN_FIRST_POINT_CAPACITANCE
+                                         : CossBelowZeroModel::FIRST_POINT_CAPACITANCE;
+        }
+        for (size_t k = 0; k < coss.x.size(); ++k) vc.emplace_back(coss.x[k], coss.y[k]);
+        out.coss = CossLowering{cossModel, coverage, coss.x.front(), coss.x.back(), model, vMin, cFirst, iRated,
+                                cossSel.selection};
+        cossAtom = make_pwl_capacitance_atom(vc);
     } else {
-        c0 = 0.5 * (coss.y[0] + coss.y[1]);   // the first segment's capacitance
-        vq.emplace_back(vMin, curveQ.front().second - *c0 * (coss.x[0] - vMin));
-        model = coss.x.front() < 0.0 ? CossBelowZeroModel::MEASURED_THEN_LINEAR_FIRST_SEGMENT
-                                     : CossBelowZeroModel::LINEAR_FIRST_SEGMENT;
+        // Q(v) at the curve's own voltages, trapezoidal, Q = 0 at the first point.
+        std::vector<std::pair<double, double>> curveQ;
+        curveQ.reserve(coss.x.size());
+        double q = 0.0;
+        for (size_t k = 0; k < coss.x.size(); ++k) {
+            if (k > 0) q += 0.5 * (coss.y[k - 1] + coss.y[k]) * (coss.x[k] - coss.x[k - 1]);
+            curveQ.emplace_back(coss.x[k], q);
+        }
+        // A curve that goes below 0 V (decision (d)): Q = 0 at 0 V on the atom's own linear interpolation of Q.
+        if (coss.x.front() < 0.0) {
+            XY qv;
+            for (const auto& [v, qq] : curveQ) { qv.x.push_back(v); qv.y.push_back(qq); }
+            const double q0 = coss.x.back() < 0.0 ? qv.y.back() : interp(qv, 0.0);
+            for (auto& p : curveQ) p.second -= q0;
+        }
+        std::vector<std::pair<double, double>> vq;
+        vq.reserve(coss.x.size() + 1);
+        CossBelowZeroModel model;
+        std::optional<double> c0;
+        if (coss.x.front() <= vMin) {
+            model = CossBelowZeroModel::MEASURED;
+        } else {
+            c0 = 0.5 * (coss.y[0] + coss.y[1]);   // the first segment's capacitance
+            vq.emplace_back(vMin, curveQ.front().second - *c0 * (coss.x[0] - vMin));
+            model = coss.x.front() < 0.0 ? CossBelowZeroModel::MEASURED_THEN_LINEAR_FIRST_SEGMENT
+                                         : CossBelowZeroModel::LINEAR_FIRST_SEGMENT;
+        }
+        vq.insert(vq.end(), curveQ.begin(), curveQ.end());
+        out.coss = CossLowering{cossModel, coverage, coss.x.front(), coss.x.back(), model, vMin, c0, iRated,
+                                cossSel.selection};
+        cossAtom = make_pwl_charge_atom(vq);
     }
-    vq.insert(vq.end(), curveQ.begin(), curveQ.end());
-    out.coss = CossLowering{coss.x.front() <= 0.0 ? CossChargeCoverage::FROM_ZERO
-                                                  : CossChargeCoverage::UNKNOWN_BELOW_FIRST_POINT,
-                            coss.x.front(), coss.x.back(), model, vMin, c0, iRated, cossSel.selection};
     out.bodyDiode = fit;
 
     json dbody;
@@ -508,7 +552,7 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
         dbody["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] =
             card_model_params(*out.bodyDiodeCard);
     }
-    return {make_pwl_charge_atom(vq), dbody};
+    return {cossAtom, dbody};
 }
 
 // The channel of a MOSFET (Alf 2026-12-03, every fidelity): it sets the polarity of the switch's gate-to-source
@@ -1087,7 +1131,8 @@ json optocoupler_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
 } // namespace
 
 SasLoweringRequest SasLoweringRequest::piecewise_linear_diode(DiodeOffState offState,
-                                                              std::optional<double> junctionTemperature) {
+                                                              std::optional<double> junctionTemperature,
+                                                              std::optional<CossModel> cossModel) {
     if (junctionTemperature && !std::isfinite(*junctionTemperature))
         fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the junction temperature must be finite");
     if (offState.kind == DiodeOffStateKind::PARALLEL_CONDUCTANCE) {
@@ -1097,13 +1142,14 @@ SasLoweringRequest SasLoweringRequest::piecewise_linear_diode(DiodeOffState offS
     } else if (offState.conductance) {
         fail(SasErrorReason::InvalidRequest, {"offState.conductance"}, "an open off state states no conductance");
     }
-    return SasLoweringRequest(DiodeModel::PIECEWISE_LINEAR, offState, junctionTemperature);
+    return SasLoweringRequest(DiodeModel::PIECEWISE_LINEAR, offState, junctionTemperature, cossModel);
 }
 
-SasLoweringRequest SasLoweringRequest::spice_diode_card(std::optional<double> junctionTemperature) {
+SasLoweringRequest SasLoweringRequest::spice_diode_card(std::optional<double> junctionTemperature,
+                                                        std::optional<CossModel> cossModel) {
     if (junctionTemperature && !std::isfinite(*junctionTemperature))
         fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the junction temperature must be finite");
-    return SasLoweringRequest(DiodeModel::SPICE_DIODE_CARD, std::nullopt, junctionTemperature);
+    return SasLoweringRequest(DiodeModel::SPICE_DIODE_CARD, std::nullopt, junctionTemperature, cossModel);
 }
 
 const DiodeOffState& SasLoweringRequest::offState() const {
@@ -1121,13 +1167,24 @@ SasLoweringRequest request_from_json(const json& r) {
             fail(SasErrorReason::InvalidRequest, {"junctionTemperature"}, "the request's junctionTemperature is not a number");
         tj = r.at("junctionTemperature").get<double>();
     }
+    // cossModel is optional (a DATASHEET MOSFET with a Coss curve refuses its absence); present, it is one of the names.
+    std::optional<CossModel> coss;
+    if (r.contains("cossModel")) {
+        const json& c = r.at("cossModel");
+        if (c.is_string() && c.get<std::string>() == "PIECEWISE_LINEAR_CHARGE") coss = CossModel::PIECEWISE_LINEAR_CHARGE;
+        else if (c.is_string() && c.get<std::string>() == "PIECEWISE_LINEAR_CAPACITANCE")
+            coss = CossModel::PIECEWISE_LINEAR_CAPACITANCE;
+        else
+            fail(SasErrorReason::InvalidRequest, {"cossModel"},
+                 "the request's cossModel is not PIECEWISE_LINEAR_CHARGE or PIECEWISE_LINEAR_CAPACITANCE");
+    }
     if (!r.contains("diodeModel") || !r.at("diodeModel").is_string())
         fail(SasErrorReason::InvalidRequest, {"diodeModel"}, "the request states no diodeModel");
     const std::string m = r.at("diodeModel").get<std::string>();
     if (m == "SPICE_DIODE_CARD") {
         if (r.contains("offState"))
             fail(SasErrorReason::InvalidRequest, {"offState"}, "a SPICE_DIODE_CARD request states no offState");
-        return SasLoweringRequest::spice_diode_card(tj);
+        return SasLoweringRequest::spice_diode_card(tj, coss);
     }
     if (m != "PIECEWISE_LINEAR")
         fail(SasErrorReason::InvalidRequest, {"diodeModel"}, "unknown diodeModel '" + m + "'");
@@ -1138,14 +1195,14 @@ SasLoweringRequest request_from_json(const json& r) {
     const std::string k = o.at("kind").get<std::string>();
     if (k == "open") {
         if (o.size() != 1) fail(SasErrorReason::InvalidRequest, {"offState"}, "an open off state has only 'kind'");
-        return SasLoweringRequest::piecewise_linear_diode(DiodeOffState::open(), tj);
+        return SasLoweringRequest::piecewise_linear_diode(DiodeOffState::open(), tj, coss);
     }
     if (k == "parallelConductance") {
         if (!o.contains("conductance") || !o.at("conductance").is_number() || o.size() != 2)
             fail(SasErrorReason::InvalidRequest, {"offState.conductance"},
                  "a parallelConductance off state states 'kind' and a numeric 'conductance'");
         return SasLoweringRequest::piecewise_linear_diode(
-            DiodeOffState::parallel_conductance(o.at("conductance").get<double>()), tj);
+            DiodeOffState::parallel_conductance(o.at("conductance").get<double>()), tj, coss);
     }
     fail(SasErrorReason::InvalidRequest, {"offState.kind"}, "unknown offState kind '" + k + "'");
 }

@@ -33,16 +33,26 @@
 // DATASHEET parasitics (ABT #3021 WP0 A part 2; topology-search proposal §6.5-§6.6, decisions D9, D10, D11, D39;
 // Alf 2026-12-07; extended with Alf's decisions of 2026-12-08, proposal §19 and S10 §18.12):
 //   Every lowering states a SasLoweringRequest (below): the diode model (PIECEWISE_LINEAR or SPICE_DIODE_CARD,
-//   no default) and the analysis junction temperature (no default; optional, but a DATASHEET lowering without it is
-//   refused with JunctionTemperatureNotStated).
+//   no default), the analysis junction temperature (no default; optional, but a DATASHEET lowering without it is
+//   refused with JunctionTemperatureNotStated) and the Coss model (PIECEWISE_LINEAR_CHARGE or
+//   PIECEWISE_LINEAR_CAPACITANCE, no default; optional, but a DATASHEET MOSFET with a Coss curve refuses its absence
+//   with CossModelNotStated; Alf 2026-12-08 evening, decision 1).
 //   Curves       : a curve slot holding one curve is used as it is (its stated temperature is reported). A curve
 //                  FAMILY (PEAS curveFamily) is lowered at the request's junction temperature: the member at that
 //                  temperature, or the linear interpolation (in temperature, at every x of either neighbour inside
 //                  their common x range) between the two neighbouring members. Refused when a member does not state
 //                  its temperature (conditions.junctionTemperature or conditions.temperature, degC), when two
 //                  members state the same one, or when the temperature is outside the members' range.
-//   MOSFET Coss  : from curves.cossVsVds (V_DS [V] -> C_oss [F]), lowered as a PEAS behavioral
-//                  piecewiseLinearCharge atom "Coss" (pin 1 = drain, pin 2 = source). C(v) is integrated to Q(v)
+//   MOSFET Coss  : from curves.cossVsVds (V_DS [V] -> C_oss [F]), lowered to the atom "Coss" (pin 1 = drain,
+//                  pin 2 = source) of the model the request names.
+//                  PIECEWISE_LINEAR_CAPACITANCE: the PEAS behavioral piecewiseLinearCapacitance atom, the measured
+//                  (V_DS, C_oss) points as they are (C linear between them, so the atom passes through every measured
+//                  point; every C must be > 0, else CossCapacitanceNotPositive). Below the curve, down to the same
+//                  v_min as D39, the FIRST MEASURED C is carried on (decision 2, 2026-12-08 evening: one point
+//                  (v_min, C_first), so C is constant from v_min to the first point); a curve that reaches v_min or
+//                  below is used as it is (MEASURED). The charge differences between the measured points equal the
+//                  trapezoid table of PIECEWISE_LINEAR_CHARGE below.
+//                  PIECEWISE_LINEAR_CHARGE: the PEAS behavioral piecewiseLinearCharge atom. C(v) is integrated to Q(v)
 //                  at the curve's own voltages by the trapezoidal rule, so each segment's capacitance is the mean of
 //                  its end-point capacitances. Q = 0 at the curve's first point when the curve starts at or above
 //                  0 V, else Q = 0 at 0 V (on the atom's own linear interpolation). The single-point
@@ -153,8 +163,13 @@ enum class SasErrorReason {
     InvalidRequest,                      // the lowering request is malformed (fields() names the request field)
     JunctionTemperatureNotStated,        // a DATASHEET lowering whose request states no junction temperature (the
                                          // temperature is optional only for REQUIREMENTS lowerings, Alf 2026-12-08)
-    InvalidValue                         // a field is present but not a usable value (not a number, not finite, out
+    InvalidValue,                        // a field is present but not a usable value (not a number, not finite, out
                                          // of its physical range); fields() names it
+    // Decision 1 of 2026-12-08 evening (continuous Coss)
+    CossModelNotStated,                  // a DATASHEET MOSFET with a Coss curve, lowered with a request that states
+                                         // no Coss model (fields() = {"cossModel"})
+    CossCapacitanceNotPositive           // PIECEWISE_LINEAR_CAPACITANCE needs C > 0 at every curve point (the PEAS
+                                         // atom's capacitance is > 0); the curve has a zero capacitance
 };
 
 // ── What a DATASHEET lowering decided, as data the caller reads (never a message) ─────────────────────
@@ -166,13 +181,20 @@ enum class CossChargeCoverage {
     UNKNOWN_BELOW_FIRST_POINT   // the charge on [0, firstCurveVoltage] is unknown; timing/ZVS results are flagged
 };
 
-// How Q(v) is continued below 0 V, down to the body diode's own clamp voltage v_min (D39, decision (d) 2026-12-08).
+// How the Coss model is continued below the curve, down to the body diode's own clamp voltage v_min (D39, decision
+// (d) 2026-12-08; decision 2 of 2026-12-08 evening for PIECEWISE_LINEAR_CAPACITANCE).
 enum class CossBelowZeroModel {
-    LINEAR_FIRST_SEGMENT,               // the curve starts at or above 0 V: its first segment's capacitance carried
-                                        // down from the first point to v_min
-    MEASURED_THEN_LINEAR_FIRST_SEGMENT, // the curve goes below 0 V but not down to v_min: the measured Q(v) down to
-                                        // its first point, the first segment's capacitance carried on to v_min
-    MEASURED                            // the curve reaches v_min or below: the measured Q(v) only, no extension
+    LINEAR_FIRST_SEGMENT,               // PIECEWISE_LINEAR_CHARGE, the curve starts at or above 0 V: its first
+                                        // segment's capacitance carried down from the first point to v_min
+    MEASURED_THEN_LINEAR_FIRST_SEGMENT, // PIECEWISE_LINEAR_CHARGE, the curve goes below 0 V but not down to v_min: the
+                                        // measured Q(v) down to its first point, the first segment's capacitance
+                                        // carried on to v_min
+    MEASURED,                           // the curve reaches v_min or below: the measured curve only, no extension
+                                        // (either Coss model)
+    FIRST_POINT_CAPACITANCE,            // PIECEWISE_LINEAR_CAPACITANCE, the curve starts at or above 0 V: the first
+                                        // measured C carried down from the first point to v_min
+    MEASURED_THEN_FIRST_POINT_CAPACITANCE // PIECEWISE_LINEAR_CAPACITANCE, the curve goes below 0 V but not down to
+                                        // v_min: the measured C(v) down to its first point, its C carried on to v_min
 };
 
 // Which curve a lowering used, out of what the record states.
@@ -272,13 +294,24 @@ struct LinearDiodeFit {
     CurveSelection curve;
 };
 
+// How a DATASHEET MOSFET's Coss curve is lowered (decision 1 of 2026-12-08 evening). Stated by the caller; no default.
+enum class CossModel {
+    PIECEWISE_LINEAR_CHARGE,       // the PEAS piecewiseLinearCharge atom: the trapezoid Q(v) table, C constant on each
+                                   // segment (the segment mean); what Shannon's event engine uses
+    PIECEWISE_LINEAR_CAPACITANCE   // the PEAS piecewiseLinearCapacitance atom: the measured C(v) points, C linear
+                                   // between them, Q quadratic per segment (needs a consumer that integrates it)
+};
+
 struct CossLowering {
+    CossModel model;                 // the atom the leaf carries (the request's Coss model)
     CossChargeCoverage coverage;
     double firstCurveVoltage;        // the datasheet curve's first voltage [V]
     double lastCurveVoltage;         // its last voltage [V]: the model is undefined above it
     CossBelowZeroModel belowZeroModel;
     double belowZeroVoltage;         // v_min = -(Vf + Rd * I_S) of the part's own body diode [V]
-    std::optional<double> belowZeroCapacitance;  // C carried down from the first segment [F] (absent for MEASURED)
+    std::optional<double> belowZeroCapacitance;  // C carried down to v_min [F]: the first segment's mean
+                                                 // (PIECEWISE_LINEAR_CHARGE) or the first measured C
+                                                 // (PIECEWISE_LINEAR_CAPACITANCE); absent for MEASURED
     double ratedBodyDiodeCurrent;    // I_S used for v_min: electrical.bodyDiodeContinuousCurrent [A]
     CurveSelection curve;
 };
@@ -349,23 +382,33 @@ public:
     // it explicitly, as a value or as std::nullopt (no default). A DATASHEET lowering refuses a request without it
     // (JunctionTemperatureNotStated); a REQUIREMENTS (ideal) lowering never reads it and accepts it absent. A stated
     // temperature must be finite (InvalidRequest).
-    static SasLoweringRequest piecewise_linear_diode(DiodeOffState offState, std::optional<double> junctionTemperature);
-    static SasLoweringRequest spice_diode_card(std::optional<double> junctionTemperature);
+    // cossModel: how a DATASHEET MOSFET's Coss curve is lowered. Stated explicitly, as a value or as std::nullopt (no
+    // default). A DATASHEET MOSFET with a Coss curve refuses a request without it (CossModelNotStated); every other
+    // lowering never reads it.
+    static SasLoweringRequest piecewise_linear_diode(DiodeOffState offState, std::optional<double> junctionTemperature,
+                                                     std::optional<CossModel> cossModel);
+    static SasLoweringRequest spice_diode_card(std::optional<double> junctionTemperature,
+                                               std::optional<CossModel> cossModel);
     DiodeModel diodeModel() const { return diodeModel_; }
     const DiodeOffState& offState() const;   // PIECEWISE_LINEAR only; throws InvalidRequest otherwise
     const std::optional<double>& junctionTemperature() const { return junctionTemperature_; }
+    const std::optional<CossModel>& cossModel() const { return cossModel_; }
 private:
-    SasLoweringRequest(DiodeModel m, std::optional<DiodeOffState> o, std::optional<double> tj)
-        : diodeModel_(m), offState_(std::move(o)), junctionTemperature_(tj) {}
+    SasLoweringRequest(DiodeModel m, std::optional<DiodeOffState> o, std::optional<double> tj,
+                       std::optional<CossModel> coss)
+        : diodeModel_(m), offState_(std::move(o)), junctionTemperature_(tj), cossModel_(coss) {}
     DiodeModel diodeModel_;
     std::optional<DiodeOffState> offState_;
     std::optional<double> junctionTemperature_;
+    std::optional<CossModel> cossModel_;
 };
 
 // The request from JSON (bindings / WASM): {"diodeModel": "PIECEWISE_LINEAR" | "SPICE_DIODE_CARD",
-// "junctionTemperature": <degC> (optional: required by DATASHEET lowerings only), "offState": {"kind": "open"} |
-// {"kind": "parallelConductance", "conductance": <S>}} (offState for PIECEWISE_LINEAR only). Anything malformed
-// (including a junctionTemperature that is present but not a number) throws SasConversionError InvalidRequest.
+// "junctionTemperature": <degC> (optional: required by DATASHEET lowerings only), "cossModel":
+// "PIECEWISE_LINEAR_CHARGE" | "PIECEWISE_LINEAR_CAPACITANCE" (optional: required by DATASHEET MOSFETs with a Coss
+// curve only), "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}} (offState for
+// PIECEWISE_LINEAR only). Anything malformed (including a junctionTemperature that is present but not a number, or a
+// cossModel that is present but not one of the two names) throws SasConversionError InvalidRequest.
 SasLoweringRequest request_from_json(const nlohmann::json& request);
 
 nlohmann::json sas_to_cias(const nlohmann::json& peas,
