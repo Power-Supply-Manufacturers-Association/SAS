@@ -31,6 +31,8 @@ json pin_port_net(const std::string& net, const std::string& comp,
 }
 
 const json* datasheet_info(const json& dev);   // defined below
+json build_leaf(const std::string& name, const std::vector<std::string>& ports, json components,
+               const std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>>& nets);   // defined below
 
 // ── helpers shared by every leaf ──────────────────────────────────────────────────────
 
@@ -662,6 +664,100 @@ void refuse_ideal_pwl(const SasLoweringRequest& rq, const std::string& name) {
              "diode to; the ideal diode is the DIDEAL card (request SPICE_DIODE_CARD)");
 }
 
+// ── DATASHEET TVS diode: the SPICE breakdown-diode model (ruling 25, Alf 2026-12-10; ABT #3049) ─────────────────
+
+bool is_tvs(const json& ds) {
+    return ds.contains("part") && ds.at("part").is_object() && ds.at("part").contains("subType")
+           && ds.at("part").at("subType") == "tvs";
+}
+
+// A parasitic resistor atom (the CIAS emitter reads inputs.designRequirements.resistance to emit an R card; pins 1, 2).
+// Mirrors CAS/src/CasConverter.cpp make_resistor_atom.
+json make_resistor_atom(double r) {
+    json atom;
+    atom["resistor"] = json::object();
+    atom["inputs"]["designRequirements"]["resistance"]["nominal"] = r;
+    return atom;
+}
+
+// electrical.<key> as a positive finite number: absent -> nullopt; present but not one -> InvalidValue naming it.
+std::optional<double> positive_value(const json& el, const char* key, const std::string& name, bool dimension) {
+    const std::string f = std::string("manufacturerInfo.datasheetInfo.electrical.") + key;
+    if (!el.contains(key)) return std::nullopt;
+    double v;
+    try {
+        if (dimension) v = PEAS::resolve_dimensional_values(el.at(key));
+        else if (el.at(key).is_number()) v = el.at(key).get<double>();
+        else throw std::runtime_error("not a number");
+    } catch (const std::exception&) {
+        fail(SasErrorReason::InvalidValue, {f}, "TVS '" + name + "' electrical." + key + " has no numeric value: " +
+             el.at(key).dump());
+    }
+    if (!std::isfinite(v) || !(v > 0.0))
+        fail(SasErrorReason::InvalidValue, {f}, "TVS '" + name + "' electrical." + key + " must be a positive finite "
+             "number, got " + num(v));
+    return v;
+}
+
+// Ruling 25: BV = V_BR at IBV = I_T, CJO = C_J where printed (CIAS, from electrical), R = V_RWM / I_R where printed.
+json tvs_leaf(const json& peas, const json& ds, const SasLoweringRequest& rq, const std::string& name,
+              SasLowering& out) {
+    const std::string P = "manufacturerInfo.datasheetInfo.electrical.";
+    if (rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR)
+        fail(SasErrorReason::PiecewiseLinearDiodeNotAvailable, {},
+             "TVS '" + name + "': the piecewise-linear diode atom has no breakdown; a TVS is the SPICE breakdown-diode "
+             "card (request SPICE_DIODE_CARD)");
+    const json& el = ds.at("electrical");
+    std::vector<std::string> missing;
+    for (const char* k : {"breakdownVoltage", "zenerTestCurrent", "standoffVoltage", "polarity"})
+        if (!el.contains(k)) missing.push_back(P + k);
+    if (!missing.empty())
+        fail(SasErrorReason::MissingField, missing,
+             "TVS '" + name + "' cannot be lowered to the breakdown-diode model without " + join(missing) +
+             " (V_BR at its test current I_T, the stand-off voltage, and whether it clamps one polarity)");
+    if (!el.at("polarity").is_string())
+        fail(SasErrorReason::InvalidValue, {P + "polarity"}, "TVS '" + name + "' electrical.polarity is not a string");
+    const std::string pol = el.at("polarity").get<std::string>();
+    if (pol != "unidirectional")
+        fail(SasErrorReason::UnsupportedConfiguration, {P + "polarity"},
+             "TVS '" + name + "' is " + pol + "; the breakdown-diode model is one unidirectional diode");
+
+    TvsLowering t{};
+    t.breakdownVoltage = *positive_value(el, "breakdownVoltage", name, true);
+    t.breakdownCurrent = *positive_value(el, "zenerTestCurrent", name, false);
+    t.standoffVoltage  = *positive_value(el, "standoffVoltage", name, false);
+    if (!(t.standoffVoltage < t.breakdownVoltage))
+        fail(SasErrorReason::InvalidValue, {P + "standoffVoltage", P + "breakdownVoltage"},
+             "TVS '" + name + "' stand-off voltage " + num(t.standoffVoltage) + " V is not below its breakdown voltage " +
+             num(t.breakdownVoltage) + " V");
+    t.junctionCapacitance   = positive_value(el, "junctionCapacitance", name, false);
+    t.reverseLeakageCurrent = positive_value(el, "reverseLeakageCurrent", name, false);
+    if (t.reverseLeakageCurrent) t.leakageResistance = t.standoffVoltage / *t.reverseLeakageCurrent;
+    if (el.contains("forwardVoltage")) {
+        if (!el.contains("forwardVoltageAt"))
+            fail(SasErrorReason::MissingField, {P + "forwardVoltageAt"},
+                 "TVS '" + name + "' states a forwardVoltage without the forwardVoltageAt current it was measured at");
+        t.forward = TvsForwardModel::RECORD_FORWARD_POINT;
+    } else {
+        t.forward = TvsForwardModel::IDEAL_DIODE;
+    }
+
+    // The record itself, its modelParams replaced by the breakdown card (the stored ones are not this model).
+    json atom = record_atom(peas, "diode");
+    atom["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] =
+        json{{"bv", t.breakdownVoltage}, {"ibv", t.breakdownCurrent}};
+    json components = json::array({json{{"name", "D"}, {"data", atom}}});
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> nets = {
+        {"anode", {{"D", "anode"}}}, {"cathode", {{"D", "cathode"}}}};
+    if (t.leakageResistance) {
+        components.push_back(json{{"name", "Rleak"}, {"data", make_resistor_atom(*t.leakageResistance)}});
+        nets[0].second.push_back({"Rleak", "1"});
+        nets[1].second.push_back({"Rleak", "2"});
+    }
+    out.tvs = t;
+    return build_leaf(name, {"anode", "cathode"}, components, nets);
+}
+
 json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLoweringRequest& rq,
                 const std::string& name, SasLowering& out) {
     json atom;
@@ -678,6 +774,8 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLower
                  "real diode '" + name + "': datasheetInfo has no package-level electrical "
                  "(a package of differing diodes carries per-diode electricals in dies[]); a "
                  "single-diode leaf needs one diode's values");
+        const json& ds = *datasheet_info(peas.at("semiconductor").at("diode"));
+        if (is_tvs(ds)) return tvs_leaf(peas, ds, rq, name, out);
         if (!elecOpt->get_forward_voltage())
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");

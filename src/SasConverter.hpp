@@ -67,6 +67,18 @@
 //   Diode card   : SPICE_DIODE_CARD fits IS, N, RS to the curve over the same [0.1 I, I] (DiodeCardFit). The card is
 //                  built here, once; the CIAS emitter renders modelParams {is, n, rs} and adds the junction
 //                  capacitance, TT and BV it reads from electrical, as before.
+//   TVS diode    : (ruling 25, Alf 2026-12-10; ABT #3049) a DATASHEET TVS (part.subType 'tvs') is the industry
+//                  SPICE breakdown-diode model, as in the Bourns SMCJ SPICE models: the record's diode atom states
+//                  datasheetInfo.modelParams {bv, ibv} with BV = V_BR (electrical.breakdownVoltage, resolved by
+//                  PEAS::resolve_dimensional_values) at its test current IBV = I_T (electrical.zenerTestCurrent, the
+//                  schema's test current of breakdownVoltage); the CIAS emitter adds CJO from electrical.
+//                  junctionCapacitance where printed, as for every diode card; and where I_R is printed, a parallel
+//                  leakage resistor atom "Rleak" of R = V_RWM / I_R (electrical.standoffVoltage over
+//                  electrical.reverseLeakageCurrent, I_R being the leakage at the stand-off voltage). The forward law
+//                  is the CIAS card's: the record's V_F at I_F when it states them, else the ideal diode (TvsLowering
+//                  reports which). Only a unidirectional TVS is one breakdown diode: electrical.polarity must say so
+//                  (a bidirectional one is UnsupportedConfiguration, an unstated one MissingField). A missing V_BR or
+//                  I_T is MissingField; a value present but not physical is InvalidValue. No default stands in.
 //   Every atom is a valid PEAS document: real atoms carry the record (without spiceModel) or the values above,
 //   plus inputs.designRequirements.deviceType.
 
@@ -136,10 +148,13 @@ enum class SasErrorReason {
     CurveFamilyMembersDoNotOverlap,      // the two neighbouring members share fewer than 2 x values' range
     FitRangeNotCovered,                  // the forward curve does not cover the fit range [0.1 I, I]
     PiecewiseLinearDiodeNotAvailable,    // the request asks PIECEWISE_LINEAR for a diode that has no forward curve
-                                         // to fit (an ideal / REQUIREMENTS diode, an optocoupler LED)
+                                         // to fit (an ideal / REQUIREMENTS diode, an optocoupler LED), or for a TVS
+                                         // (the S10 atom has no breakdown)
     InvalidRequest,                      // the lowering request is malformed (fields() names the request field)
-    JunctionTemperatureNotStated         // a DATASHEET lowering whose request states no junction temperature (the
+    JunctionTemperatureNotStated,        // a DATASHEET lowering whose request states no junction temperature (the
                                          // temperature is optional only for REQUIREMENTS lowerings, Alf 2026-12-08)
+    InvalidValue                         // a field is present but not a usable value (not a number, not finite, out
+                                         // of its physical range); fields() names it
 };
 
 // ── What a DATASHEET lowering decided, as data the caller reads (never a message) ─────────────────────
@@ -268,6 +283,26 @@ struct CossLowering {
     CurveSelection curve;
 };
 
+// ── DATASHEET TVS diode: the SPICE breakdown-diode model (ruling 25, Alf 2026-12-10) ──
+
+// The forward law of the TVS card (ruling 25 states BV, IBV, CJO and the leakage R only; the forward branch is the CIAS
+// diode card's own).
+enum class TvsForwardModel {
+    RECORD_FORWARD_POINT,   // the record states forwardVoltage at forwardVoltageAt: the CIAS single-point card
+    IDEAL_DIODE             // it does not: the ideal diode's forward law (IDEAL_DIODE_IS / _N / _RS)
+};
+
+struct TvsLowering {
+    double breakdownVoltage;                     // BV = V_BR [V] (electrical.breakdownVoltage, resolved)
+    double breakdownCurrent;                     // IBV = I_T [A] (electrical.zenerTestCurrent)
+    std::optional<double> junctionCapacitance;   // C_J [F] (electrical.junctionCapacitance) where printed: the CIAS
+                                                 // emitter's CJO (at electrical.junctionCapacitanceVr where stated)
+    double standoffVoltage;                      // V_RWM [V]
+    std::optional<double> reverseLeakageCurrent; // I_R at V_RWM [A] where printed
+    std::optional<double> leakageResistance;     // V_RWM / I_R [Ohm]: the "Rleak" atom, present iff I_R is printed
+    TvsForwardModel forward;
+};
+
 // sas_lower: the leaf plus what the lowering decided. sas_to_cias(...) == sas_lower(...).leaf.
 struct SasLowering {
     nlohmann::json leaf;
@@ -276,6 +311,7 @@ struct SasLowering {
     std::optional<LinearDiodeFit> diode;      // DATASHEET diode (one per package diode; all equal)
     std::optional<DiodeCardFit> bodyDiodeCard;   // DATASHEET MOSFET, SPICE_DIODE_CARD: the emitted body-diode card
     std::optional<DiodeCardFit> diodeCard;       // DATASHEET diode, SPICE_DIODE_CARD: the emitted card (all equal)
+    std::optional<TvsLowering> tvs;              // DATASHEET TVS diode (ruling 25)
 };
 
 class SasConversionError : public std::runtime_error {

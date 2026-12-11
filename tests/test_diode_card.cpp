@@ -8,6 +8,7 @@
 #include "CiasCircuitConverter.hpp"
 #include <nlohmann/json.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -20,6 +21,7 @@ using PEAS::Fidelity;
 
 #include "wp0a2_fixtures.inc"      // kMUR460 (Vishay, TAS verbatim)
 #include "diodecard_fixtures.inc"  // C4D10120A, 1N5404, V10PM10-M3/H, C3M0021120K, IPW60R024CFD7 (TAS verbatim)
+#include "tvs_fixtures.inc"        // SMAJ75A (Diodes Inc., Bourns), 5.0SMDJ75A, SMBJ58A, SMDJ75CA-HR (TAS verbatim)
 
 namespace {
 
@@ -260,4 +262,140 @@ TEST_CASE("SAS diode card: bounds and refusals", "[sas][diodecard][typed]") {
     REQUIRE(lowN.diodeCard.has_value());
     CHECK(lowN.diodeCard->emissionBound == SAS::DiodeCardEmissionBound::AT_LOWER_BOUND);
     CHECK(lowN.diodeCard->emissionCoefficient == SAS::DIODE_CARD_N_MIN);
+}
+
+// ═══ Ruling 25 (Alf 2026-12-10; ABT #3049): a DATASHEET TVS is the SPICE breakdown-diode model ═══
+// BV = V_BR at IBV = I_T, CJO = C_J where printed, a leakage R = V_RWM / I_R where printed (Bourns SMCJ SPICE models).
+// Expected values are the records' own numbers: V_BR printed as min/max resolves to their mean (PEAS resolver).
+
+namespace {
+const json& tvs_atom_params(const json& leaf) {
+    return find_component(leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
+        .at("modelParams");
+}
+std::string card_line(const std::string& net) {
+    const auto a = net.find(".model D_");
+    REQUIRE(a != std::string::npos);
+    return net.substr(a, net.find('\n', a) - a);
+}
+std::vector<std::string> fields_of(const std::function<void()>& f) {
+    try { f(); } catch (const SAS::SasConversionError& e) { return e.fields(); }
+    return {};
+}
+const std::string E = "manufacturerInfo.datasheetInfo.electrical.";
+}
+
+TEST_CASE("SAS TVS: real unidirectional records lower to BV = V_BR at IBV = I_T and R = V_RWM / I_R",
+          "[sas][tvs]") {
+    // Littelfuse 5.0SMDJ75A: V_BR 83.3 .. 92.1 V at I_T 1 mA, V_RWM 75 V, I_R 5 uA, no V_F, no C_J.
+    const SAS::SasLowering l = SAS::sas_lower(json::parse(k5_0SMDJ75A), kReal, kCard25, "TVS1");
+    REQUIRE(l.tvs.has_value());
+    CHECK(rel_near(l.tvs->breakdownVoltage, 87.7, 1e-12));
+    CHECK(l.tvs->breakdownCurrent == 0.001);
+    CHECK(l.tvs->standoffVoltage == 75.0);
+    CHECK(l.tvs->reverseLeakageCurrent == std::optional<double>(5e-6));
+    REQUIRE(l.tvs->leakageResistance.has_value());
+    CHECK(rel_near(*l.tvs->leakageResistance, 1.5e7, 1e-12));
+    CHECK_FALSE(l.tvs->junctionCapacitance.has_value());
+    CHECK(l.tvs->forward == SAS::TvsForwardModel::IDEAL_DIODE);
+    CHECK_FALSE(l.diode.has_value());
+    CHECK_FALSE(l.diodeCard.has_value());
+    // The atom is the record with modelParams {bv, ibv}; the leakage is its own resistor atom across the same ports.
+    CHECK(tvs_atom_params(l.leaf) == json{{"bv", l.tvs->breakdownVoltage}, {"ibv", 0.001}});
+    CHECK(find_component(l.leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo").at("reference")
+          == "5.0SMDJ75A");
+    CHECK(rel_near(find_component(l.leaf, "Rleak").at("inputs").at("designRequirements").at("resistance")
+                   .at("nominal").get<double>(), 1.5e7, 1e-12));
+
+    // Diodes Inc. SMBJ58A: V_BR 64.4 .. 74.6 V at 1 mA, V_RWM 58 V, I_R 5 uA, V_F 3.5 V at 35 A.
+    const SAS::SasLowering b = SAS::sas_lower(json::parse(kSMBJ58A), kReal, kCard25, "TVS1");
+    REQUIRE(b.tvs.has_value());
+    CHECK(rel_near(b.tvs->breakdownVoltage, 69.5, 1e-12));
+    CHECK(b.tvs->breakdownCurrent == 0.001);
+    CHECK(rel_near(*b.tvs->leakageResistance, 58.0 / 5e-6, 1e-12));
+    CHECK(b.tvs->forward == SAS::TvsForwardModel::RECORD_FORWARD_POINT);
+}
+
+TEST_CASE("SAS TVS: the emitted card and leaf, checked without a simulator", "[sas][tvs][valid]") {
+    const json leaf = SAS::sas_to_cias(json::parse(k5_0SMDJ75A), kReal, kCard25, "TVS1");
+    CHECK(CIAS::validate_cias_structure(CIAS::CiasCircuit::from_json(leaf)).empty());
+    const std::string net = emitted(leaf);
+    INFO(net);
+    // One breakdown diode anode -> cathode, one leakage resistor across the same two nodes.
+    CHECK(card_line(net) == ".model D_D D(IS=1e-14 N=1 RS=1e-6 BV=87.7 IBV=0.001)");
+    std::istringstream in(net);
+    std::string line, dNodes, rNodes;
+    int dCount = 0, rCount = 0;
+    while (std::getline(in, line)) {
+        std::istringstream w(line);
+        std::string tok, a, c;
+        w >> tok >> a >> c;
+        if (tok == "DD") { ++dCount; dNodes = a + " " + c; }
+        if (tok == "RRleak") {
+            ++rCount; rNodes = a + " " + c;
+            std::string v; w >> v;
+            CHECK(rel_near(std::stod(v), 1.5e7, 1e-9));
+        }
+    }
+    CHECK(dCount == 1);
+    CHECK(rCount == 1);
+    CHECK(dNodes == "anode cathode");
+    CHECK(rNodes == dNodes);
+    CHECK(net.find("CJO=") == std::string::npos);   // the record prints no C_J
+
+    // SMBJ58A states V_F at I_F: the single-point forward card, still with BV/IBV.
+    const std::string netB = emitted(SAS::sas_to_cias(json::parse(kSMBJ58A), kReal, kCard25, "TVS1"));
+    CHECK_THAT(card_line(netB), Catch::Matchers::EndsWith(" N=1 RS=1e-6 BV=69.5 IBV=0.001)"));
+
+    // TEST INPUT (no I_T record in TAS prints C_J): 5.0SMDJ75A with C_J = 1 nF at 0 V, to check CJO = C_J.
+    json withCj = json::parse(k5_0SMDJ75A);
+    datasheet(withCj, "diode")["electrical"]["junctionCapacitance"] = 1e-9;
+    datasheet(withCj, "diode")["electrical"]["junctionCapacitanceVr"] = 0.0;
+    const SAS::SasLowering c = SAS::sas_lower(withCj, kReal, kCard25, "TVS1");
+    CHECK(c.tvs->junctionCapacitance == std::optional<double>(1e-9));
+    CHECK_THAT(card_line(emitted(c.leaf)), Catch::Matchers::ContainsSubstring(" CJO=1e-09 VJ=1 M=0.5 BV=87.7 IBV=0.001)"));
+
+    // TEST INPUT: without I_R there is no leakage resistor.
+    json noIr = json::parse(k5_0SMDJ75A);
+    datasheet(noIr, "diode")["electrical"].erase("reverseLeakageCurrent");
+    const SAS::SasLowering n = SAS::sas_lower(noIr, kReal, kCard25, "TVS1");
+    CHECK_FALSE(n.tvs->leakageResistance.has_value());
+    CHECK(n.leaf.at("components").size() == 1);
+}
+
+TEST_CASE("SAS TVS: what the model needs and is not stated is refused with a typed reason", "[sas][tvs][typed]") {
+    using R = SAS::SasErrorReason;
+    // Diodes Inc. SMAJ75A (real): V_BR, I_T, V_RWM, I_R printed, but not whether it is uni- or bidirectional.
+    const json diodes = json::parse(kSMAJ75A_Diodes);
+    CHECK(refusal([&] { SAS::sas_lower(diodes, kReal, kCard25, "TVS1"); }) == R::MissingField);
+    CHECK(fields_of([&] { SAS::sas_lower(diodes, kReal, kCard25, "TVS1"); })
+          == std::vector<std::string>{E + "polarity"});
+    // Bourns SMAJ75A (real): no I_T and no polarity.
+    CHECK(fields_of([&] { SAS::sas_lower(json::parse(kSMAJ75A_Bourns), kReal, kCard25, "TVS1"); })
+          == std::vector<std::string>{E + "zenerTestCurrent", E + "polarity"});
+    // Littelfuse SMDJ75CA-HR (real): bidirectional is not one breakdown diode.
+    CHECK(refusal([&] { SAS::sas_lower(json::parse(kSMDJ75CA_HR), kReal, kCard25, "TVS1"); })
+          == R::UnsupportedConfiguration);
+
+    // TEST INPUT: 5.0SMDJ75A without V_BR.
+    json noBv = json::parse(k5_0SMDJ75A);
+    datasheet(noBv, "diode")["electrical"].erase("breakdownVoltage");
+    CHECK(refusal([&] { SAS::sas_lower(noBv, kReal, kCard25, "TVS1"); }) == R::MissingField);
+    CHECK(fields_of([&] { SAS::sas_lower(noBv, kReal, kCard25, "TVS1"); })
+          == std::vector<std::string>{E + "breakdownVoltage"});
+    // TEST INPUT: V_BR stated with no value; I_T zero; V_RWM at or above V_BR.
+    json emptyBv = json::parse(k5_0SMDJ75A);
+    datasheet(emptyBv, "diode")["electrical"]["breakdownVoltage"] = json::object();
+    CHECK(refusal([&] { SAS::sas_lower(emptyBv, kReal, kCard25, "TVS1"); }) == R::InvalidValue);
+    json zeroIt = json::parse(k5_0SMDJ75A);
+    datasheet(zeroIt, "diode")["electrical"]["zenerTestCurrent"] = 0.0;
+    CHECK(refusal([&] { SAS::sas_lower(zeroIt, kReal, kCard25, "TVS1"); }) == R::InvalidValue);
+    json highVrwm = json::parse(k5_0SMDJ75A);
+    datasheet(highVrwm, "diode")["electrical"]["standoffVoltage"] = 90.0;
+    CHECK(refusal([&] { SAS::sas_lower(highVrwm, kReal, kCard25, "TVS1"); }) == R::InvalidValue);
+    // The piecewise-linear atom has no breakdown.
+    CHECK(refusal([&] {
+              SAS::sas_lower(json::parse(k5_0SMDJ75A), kReal,
+                             SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0), "TVS1");
+          }) == R::PiecewiseLinearDiodeNotAvailable);
 }
