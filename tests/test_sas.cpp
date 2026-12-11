@@ -1186,11 +1186,17 @@ TEST_CASE("SAS Coss model PIECEWISE_LINEAR_CAPACITANCE on real parts: the measur
             SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE);
         CHECK(*find_component(SAS::sas_to_cias(doc, real, openCap, "Q1"), "Coss") == *coss);
 
-        // The CIAS emitter on origin/main does not know the nature yet: it refuses with its typed reason (landing
-        // order: CIAS learns piecewiseLinearCapacitance before any deck asks SAS for it).
-        std::optional<CIAS::CiasConversionReason> cias;
-        try { (void)emitted(cap.leaf); } catch (const CIAS::CiasConversionError& x) { cias = x.reason(); }
-        CHECK(cias == std::optional<CIAS::CiasConversionReason>(CIAS::CiasConversionReason::UnknownNature));
+        // The CIAS emitter renders the leaf (it learnt piecewiseLinearCapacitance first, landing order; Alf
+        // 2026-12-10, D2): the Coss is the Norton charge element with the closed quadratic Q(v) as a uramp sum,
+        // not the piecewiseLinearCharge pwl() table, and the deck states the atom's range [v_min, last point].
+        std::string sub;
+        CHECK_NOTHROW(sub = emitted(cap.leaf));
+        INFO("emitted subckt:\n" << sub);
+        CHECK(sub.find("* piecewiseLinearCapacitance Coss: C(v) is defined only for") != std::string::npos);
+        CHECK(sub.find("GCoss ") != std::string::npos);
+        CHECK(sub.find("uramp(") != std::string::npos);
+        CHECK(sub.find("pwl(") == std::string::npos);
+        CHECK(sub.find("ddt(") == std::string::npos);
 
         // PEAS JSON-Schema check of every atom: validate_atoms.py on the file this writes when set.
         if (dump) {
