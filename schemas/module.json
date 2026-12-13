@@ -129,6 +129,9 @@
                         {
                             "$comment": "Device-specific narrowing of the shared part def: subType must come from this closed enum. For modules subType mirrors electrical.topology (same value set); prefer omitting it and relying on electrical.topology.",
                             "properties": {
+                                "darlington": {
+                                    "not": {}
+                                },
                                 "subType": {
                                     "$ref": "#/$defs/topology"
                                 }

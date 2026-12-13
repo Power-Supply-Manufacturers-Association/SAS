@@ -165,7 +165,7 @@ of PEAS `utils.json#/$defs/manufacturerInfo`:
 |-------|------|----------|-------------|
 | `name` | string | **Yes** | Manufacturer name (e.g., "Infineon", "STMicroelectronics") |
 | `reference` | string | No | Manufacturer part number |
-| `status` | string (enum) | No | `"production"`, `"prototype"`, `"nrnd"`, `"obsolete"`, `"preview"` |
+| `status` | string (enum) | No | `"production"`, `"prototype"`, `"nrnd"`, `"obsolete"`, `"preview"`, `"lastTimeBuy"` |
 | `description` | string | No | Description of the part per its manufacturer |
 | `orderCode` | string | No | Manufacturer order code |
 | `orderableCodes` | array of [orderableCode](../../PEAS/docs/architecture.md#orderable-codes-proposal-2026-12-05-not-landed) | No | Every orderable code the manufacturer prints for this part besides `reference` (`{code*, packing, quantity, package, status}`) |
@@ -286,6 +286,7 @@ field** — the device type is the top-level field name.
 | `matchcodeDescription` | string | No | Additional description or matchcode |
 | `dieConfiguration` | string (enum) | No | How many die the package holds: `single`, `dual` (two die of the same channel type / polarity), `complementary` (one n- and one p-type die), `array` (three or more die: BJT quads such as MAT14 / MMPQ3904, the 5-transistor CA3046; the count is the length of `dies`). Absent means one die. On a mosfet, `dual`/`complementary`/`array` makes [`dies`](#mosfetdie) required and forbids a package-level `electrical`. On a bjt the same three values make [`dies`](#bjtdie) required and forbid a package-level `electrical`. On an igbt only `single` is legal (multi-die IGBTs are `module` parts). On a diode `single`, `dual` and `array` are allowed; `dual` and `array` keep the single `electrical` block, which then describes **one** diode: every value is per diode (per leg), never the package total (`array` also states `electrical.numberOfElements`). A bridge rectifier's printed output current is a package value and goes in `rectifiedOutputCurrent`, not `forwardCurrent`. Exception: where the datasheet itself states the per-diode rating as a fixed fraction of the printed package value (e.g. ROHM "Io/2 per diode"), record that fraction; never infer a fraction when the datasheet is silent |
 | `internalConnection` | string (enum) | No | How the die are wired inside the package, where the datasheet states it: for mosfet and igbt `independent`, `commonDrain`, `commonSource`, `halfBridge`; for diodes `independent`, `commonCathode`, `commonAnode`, `series` (BAV99-style), `bridge` (four diodes as a full-wave bridge rectifier, e.g. GBU4K; requires `dieConfiguration: "array"` and `electrical.numberOfElements: 4`); for bjt `independent`, `commonEmitter`, `commonBase`, `commonCollector` (the stated terminals bonded to one pin), `currentMirror` (bases tied and one transistor diode-connected: BCV61/62, BCM61/62). Never inferred from the package or part number |
+| `darlington` | boolean | No | **bjt only** (every other device file forbids it). `true` when the device is a Darlington pair presented as one transistor: one B/C/E terminal set, and h_FE, V_CE(sat) and V_BE are the pair's. `false` for a single transistor. Absent = not stated |
 
 Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `allOf`:
 
@@ -1717,3 +1718,4 @@ Production lifecycle status (`manufacturerInfo.status`, from PEAS).
 | `"nrnd"` | Not Recommended for New Designs |
 | `"obsolete"` | Discontinued |
 | `"preview"` | Pre-release / sampling |
+| `"lastTimeBuy"` | Discontinuation announced; the manufacturer still accepts final orders |

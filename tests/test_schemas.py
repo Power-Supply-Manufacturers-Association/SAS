@@ -1870,3 +1870,48 @@ def test_design_requirements_mosfet_design_values_are_mosfet_only(sas_validator,
         bad = copy.deepcopy(diode_doc)
         bad["inputs"]["designRequirements"][field] = value
         assert_invalid(sas_validator, bad)
+
+
+# ---------------------------------------------------------------------------
+# part.darlington (ABT #3045, approved 2026-12-07): bjt only, boolean, optional
+# ---------------------------------------------------------------------------
+def _bjt(**part):
+    return {"bjt": {"manufacturerInfo": {"name": "X", "datasheetInfo": {
+        "part": {"partNumber": "X1", "technology": "Si", "subType": "npn", **part},
+        "electrical": {"collectorEmitterVoltage": 45, "collectorCurrent": 4}}}}}
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_bjt_darlington_boolean(sas_validator, value):
+    assert_valid(sas_validator, _bjt(darlington=value))
+
+
+def test_bjt_darlington_is_optional(sas_validator):
+    assert_valid(sas_validator, _bjt())
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_bjt_darlington_non_boolean_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _bjt(darlington=value))
+
+
+@pytest.mark.parametrize("device, example", [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json"),
+    ("module", "03_module_ff2mr12w3m1h.json"), ("thyristor", "08_thyristor_scr_bt151_500r.json"),
+    ("optocoupler", "11_optocoupler_vo617a_3.json"), ("jfet", "12_jfet_jfe150.json"),
+    ("led", "17_led_ir_vsmb10941x01.json")])
+def test_darlington_rejected_on_other_devices(sas_validator, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    doc[device]["manufacturerInfo"]["datasheetInfo"]["part"]["darlington"] = False
+    assert_invalid(sas_validator, doc)
+
+
+def test_darlington_rejected_on_igbt(sas_validator):
+    doc = {"igbt": {"manufacturerInfo": {"name": "X", "datasheetInfo": {
+        "part": {"partNumber": "X1", "technology": "Si"},
+        "electrical": {"collectorEmitterVoltage": 1200, "collectorEmitterSaturation": 1.7,
+                       "continuousCollectorCurrent": 40}}}}}
+    assert_valid(sas_validator, doc)
+    doc["igbt"]["manufacturerInfo"]["datasheetInfo"]["part"]["darlington"] = False
+    assert_invalid(sas_validator, doc)
