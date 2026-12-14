@@ -1915,3 +1915,43 @@ def test_darlington_rejected_on_igbt(sas_validator):
     assert_valid(sas_validator, doc)
     doc["igbt"]["manufacturerInfo"]["datasheetInfo"]["part"]["darlington"] = False
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# part.antiParallelDiode (ABT #2886, approved 2026-12-03): igbt only, boolean, optional
+# ---------------------------------------------------------------------------
+def _igbt(**part):
+    return {"igbt": {"manufacturerInfo": {"name": "X", "datasheetInfo": {
+        "part": {"partNumber": "X1", "technology": "Si", **part},
+        "electrical": {"collectorEmitterVoltage": 1200, "collectorEmitterSaturation": 1.7,
+                       "continuousCollectorCurrent": 40}}}}}
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_igbt_anti_parallel_diode_boolean(sas_validator, value):
+    assert_valid(sas_validator, _igbt(antiParallelDiode=value))
+
+
+def test_igbt_anti_parallel_diode_is_optional(sas_validator):
+    assert_valid(sas_validator, _igbt())
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_igbt_anti_parallel_diode_non_boolean_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt(antiParallelDiode=value))
+
+
+@pytest.mark.parametrize("device, example", [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json"),
+    ("module", "03_module_ff2mr12w3m1h.json"), ("thyristor", "08_thyristor_scr_bt151_500r.json"),
+    ("optocoupler", "11_optocoupler_vo617a_3.json"), ("jfet", "12_jfet_jfe150.json"),
+    ("led", "17_led_ir_vsmb10941x01.json")])
+def test_anti_parallel_diode_rejected_on_other_devices(sas_validator, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    doc[device]["manufacturerInfo"]["datasheetInfo"]["part"]["antiParallelDiode"] = False
+    assert_invalid(sas_validator, doc)
+
+
+def test_anti_parallel_diode_rejected_on_bjt(sas_validator):
+    assert_invalid(sas_validator, _bjt(antiParallelDiode=False))

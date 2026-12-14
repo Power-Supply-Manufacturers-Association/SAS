@@ -99,6 +99,9 @@
                                 "darlington": {
                                     "not": {}
                                 },
+                                "antiParallelDiode": {
+                                    "not": {}
+                                },
                                 "subType": {
                                     "enum": [
                                         "nChannel",

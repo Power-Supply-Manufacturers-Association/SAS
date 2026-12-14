@@ -52,6 +52,10 @@
                         "darlington": {
                             "type": "boolean",
                             "description": "True when the device is a Darlington pair presented as one transistor (one B/C/E terminal set; h_FE, V_CE(sat) and V_BE are the pair's). False for a single transistor. Absent = not stated. BJT only: every other device file forbids it."
+                        },
+                        "antiParallelDiode": {
+                            "type": "boolean",
+                            "description": "True when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the same package, or the integrated diode of a reverse-conducting IGBT. False when the datasheet shows no such diode. Absent = not stated. IGBT only: every other device file forbids it."
                         }
                     },
                     "additionalProperties": false,

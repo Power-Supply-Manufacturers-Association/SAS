@@ -100,6 +100,9 @@
                                     "description": "True when the device is a Darlington pair presented as one transistor (one B/C/E terminal set; h_FE, V_CE(sat) and V_BE are the pair's). False for a single transistor. Absent = not stated.",
                                     "type": "boolean"
                                 },
+                                "antiParallelDiode": {
+                                    "not": {}
+                                },
                                 "subType": {
                                     "enum": [
                                         "npn",
