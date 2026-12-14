@@ -470,9 +470,15 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
             fail(SasErrorReason::BodyDiodeCurveInvalid, {bdField},
                  "'" + name + "' bodyDiodeVf point " + std::to_string(k) + " has I_SD or V_SD <= 0");
     const json& el = ds.at("electrical");
-    const double iRated = rated_current(el, "bodyDiodeContinuousCurrent", name,
-                                        "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)");
-    const LinearDiodeFit fit = fit_vf_rd(bd, iRated, FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT, bdField, name);
+    // I_S, the current of the fit range and of v_min = -(Vf + Rd*I_S): the stated rating, or, for a record that states
+    // none, the last current the maker drew (Alf 2026-12-14, ruling 146). The source is reported, never hidden.
+    const bool stated = el.contains("bodyDiodeContinuousCurrent");
+    const FitCurrentSource iSource = stated ? FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT
+                                            : FitCurrentSource::BODY_DIODE_CURVE_LAST_POINT;
+    const double iRated = stated ? rated_current(el, "bodyDiodeContinuousCurrent", name,
+                                                 "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)")
+                                 : bd.xy.x.back();
+    const LinearDiodeFit fit = fit_vf_rd(bd, iRated, iSource, bdField, name);
     const double vClamp = fit.forwardVoltage + fit.resistance * iRated;
     const double vMin = -vClamp;
 
@@ -547,8 +553,7 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
         bel["forwardVoltageAt"] = iRated;
         dbody = embedded_diode_atom(dev, bel, curve_json(bd, "Forward current [A]", "Forward voltage [V]"));
         // The card itself (decision 10, 2026-12-08 evening): IS, N, RS fitted to the curve over [0.1 I_S, I_S].
-        out.bodyDiodeCard = fit_diode_card(bd, iRated, FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT, tj, bdField,
-                                           name);
+        out.bodyDiodeCard = fit_diode_card(bd, iRated, iSource, tj, bdField, name);
         dbody["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] =
             card_model_params(*out.bodyDiodeCard);
     }

@@ -630,6 +630,10 @@ sheet plots the characteristic at several conditions (e.g. `rdsOnVsId` at severa
 | `soa` | V_DS (V) | I_D (A) | Safe Operating Area boundary |
 | `thermalImpedance` | pulse width (s) | Z_th(j-c) (K/W) | Transient thermal impedance |
 
+The `*_to_cias` lowering fits the body diode over 10 to 100 % of `bodyDiodeContinuousCurrent`. Where a record states no
+such rating (Texas Instruments prints none), the last drawn current of `bodyDiodeVf` takes its place, and the lowering
+reports that with the typed label `BODY_DIODE_CURVE_LAST_POINT`.
+
 ---
 
 ## Diode Sections

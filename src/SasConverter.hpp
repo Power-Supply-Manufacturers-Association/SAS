@@ -64,7 +64,11 @@
 //                  (CossBelowZeroModel).
 //   Body diode   : from curves.bodyDiodeVf (x = I_SD [A], y = V_SD [V], SAS docs/schema.md); Vf + Rd fitted by least
 //                  squares over [0.1 I_S, I_S] on the curve resampled uniformly in current (LinearDiodeFit), refused
-//                  if the curve does not cover that range. PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
+//                  if the curve does not cover that range. A record without bodyDiodeContinuousCurrent is accepted
+//                  (Alf 2026-12-14, ruling 146): I_S is then the last drawn current of the curve, everywhere above, and
+//                  LinearDiodeFit / DiodeCardFit.ratedCurrentSource = BODY_DIODE_CURVE_LAST_POINT says so. A value that is
+//                  present but not a positive current is refused as before.
+//                  PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
 //                  piecewiseLinearDiode {Vf, Rd, offState from the request}. SPICE_DIODE_CARD: a diode atom stating
 //                  forwardVoltage = Vf + Rd * I_S at forwardVoltageAt = I_S, reverseVoltage = drainSourceVoltage,
 //                  forwardCurrent = I_S (all the part's own or fitted from its curve), carrying the curve, and
@@ -213,6 +217,9 @@ struct CurveSelection {
 // The current that sets a diode's fit range [FIT_RANGE_LOW_FRACTION * I, I].
 enum class FitCurrentSource {
     BODY_DIODE_CONTINUOUS_CURRENT,   // MOSFET: electrical.bodyDiodeContinuousCurrent (I_S)
+    BODY_DIODE_CURVE_LAST_POINT,     // MOSFET whose record states no bodyDiodeContinuousCurrent (Alf 2026-12-14, ruling
+                                     // 146): the last drawn current of curves.bodyDiodeVf. Not a rating: the maker drew the
+                                     // curve that far, the model says nothing beyond it
     FORWARD_CURRENT,                 // diode: electrical.forwardCurrent (I_F(AV), per diode)
     RECTIFIED_OUTPUT_CURRENT         // bridge without forwardCurrent: electrical.rectifiedOutputCurrent, the current
                                      // each conducting diode of the bridge carries
@@ -312,7 +319,8 @@ struct CossLowering {
     std::optional<double> belowZeroCapacitance;  // C carried down to v_min [F]: the first segment's mean
                                                  // (PIECEWISE_LINEAR_CHARGE) or the first measured C
                                                  // (PIECEWISE_LINEAR_CAPACITANCE); absent for MEASURED
-    double ratedBodyDiodeCurrent;    // I_S used for v_min: electrical.bodyDiodeContinuousCurrent [A]
+    double ratedBodyDiodeCurrent;    // I_S used for v_min [A]: electrical.bodyDiodeContinuousCurrent, or the last drawn
+                                     // current of the body-diode curve (SasLowering.bodyDiode->ratedCurrentSource says which)
     CurveSelection curve;
 };
 

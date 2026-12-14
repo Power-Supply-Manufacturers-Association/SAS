@@ -21,6 +21,7 @@ using PEAS::Fidelity;
 
 #include "wp0a2_fixtures.inc"      // kMUR460 (Vishay, TAS verbatim)
 #include "diodecard_fixtures.inc"  // C4D10120A, 1N5404, V10PM10-M3/H, C3M0021120K, IPW60R024CFD7 (TAS verbatim)
+#include "standin_fixtures.inc"    // CSD16415Q5 (no rated body-diode current), B520C (no forward curve)
 #include "tvs_fixtures.inc"        // SMAJ75A (Diodes Inc., Bourns), 5.0SMDJ75A, SMBJ58A, SMDJ75CA-HR (TAS verbatim)
 
 namespace {
@@ -181,6 +182,66 @@ TEST_CASE("SAS diode card: MOSFET body diodes (C3M0021120K, IPW60R024CFD7) over 
         CHECK(low.bodyDiodeCard->saturationCurrent > 1e-40);
         CHECK(emitted(low.leaf).find(" N=1 RS=1e-6") == std::string::npos);
     }
+}
+
+TEST_CASE("SAS diode card: a MOSFET without a rated body-diode current is fitted up to its curve's last drawn point",
+          "[sas][diodecard][lastpoint]") {
+    // Ruling 146 (Alf 2026-12-14). Expected values: scipy.optimize.lsq_linear and numpy.polyfit over the record's curve.
+    using F = SAS::FitCurrentSource;
+    const json doc = json::parse(kCSD16415Q5);
+    const json& curve = doc.at("semiconductor").at("mosfet").at("manufacturerInfo").at("datasheetInfo").at("curves")
+                            .at("bodyDiodeVf");
+    const double last = curve.at("xData").back().get<double>();
+    REQUIRE(last == 95.288);
+    const SAS::SasLowering low = SAS::sas_lower(doc, kReal, kCard25, "Q1");
+    REQUIRE(low.bodyDiode.has_value());
+    REQUIRE(low.bodyDiodeCard.has_value());
+    REQUIRE(low.coss.has_value());
+    CHECK(low.bodyDiode->ratedCurrentSource == F::BODY_DIODE_CURVE_LAST_POINT);
+    CHECK(low.bodyDiodeCard->ratedCurrentSource == F::BODY_DIODE_CURVE_LAST_POINT);
+    CHECK(low.bodyDiode->ratedCurrent == last);
+    CHECK(low.coss->ratedBodyDiodeCurrent == last);
+    CHECK(rel_near(low.bodyDiode->forwardVoltage, 0.7577488996, 1e-8));
+    CHECK(rel_near(low.bodyDiode->resistance, 0.001307278328, 1e-8));
+    CHECK(rel_near(low.coss->belowZeroVoltage, -(0.7577488996 + 0.001307278328 * last), 1e-8));
+    const json& params = find_component(low.leaf, "Dbody").at("semiconductor").at("diode").at("manufacturerInfo")
+                             .at("datasheetInfo").at("modelParams");
+    check_card(*low.bodyDiodeCard, params, curve, last,
+               {"CSD16415Q5", 3.712060353e-09, 1.339634789, 1.331373697, 0.0005161082455, 0.003154539703,
+                SAS::DiodeCardEmissionBound::INSIDE});
+    // Below the fit range (9.5 A and up) the card still follows the drawn curve: within 20 mV from 1 A, where the
+    // converters that use this part run (the curve there is 0.69 .. 0.75 V).
+    const auto x = curve.at("xData").get<std::vector<double>>();
+    const auto y = curve.at("yData").get<std::vector<double>>();
+    size_t checked = 0;
+    for (size_t k = 0; k < x.size(); ++k) {
+        if (x[k] < 0.9) continue;
+        INFO(x[k]);
+        const double v = low.bodyDiodeCard->cardEmissionCoefficient * SAS::IDEAL_DIODE_VT
+                             * std::log1p(x[k] / low.bodyDiodeCard->saturationCurrent)
+                         + low.bodyDiodeCard->seriesResistance * x[k];
+        CHECK(std::fabs(v - y[k]) < 0.020);
+        ++checked;
+    }
+    CHECK(checked >= 5);
+
+    // A stated rating is used as before.
+    json rated = doc;
+    datasheet(rated, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = 40.0;
+    const SAS::SasLowering r = SAS::sas_lower(rated, kReal, kCard25, "Q1");
+    CHECK(r.bodyDiode->ratedCurrentSource == F::BODY_DIODE_CONTINUOUS_CURRENT);
+    CHECK(r.bodyDiodeCard->currentMax == 40.0);
+    // One that is there but is no positive current is still refused: it is bad data, not an absent rating.
+    for (const json& bad : {json(0.0), json(-3.0), json(nullptr)}) {
+        INFO(bad.dump());
+        datasheet(rated, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = bad;
+        CHECK(refusal([&] { SAS::sas_lower(rated, kReal, kCard25, "Q1"); }) == SAS::SasErrorReason::MissingField);
+    }
+    // A curve that starts above a tenth of its last current cannot carry the fit.
+    json high = doc;
+    datasheet(high, "mosfet")["curves"]["bodyDiodeVf"] =
+        json{{"xLabel", "I"}, {"xData", {20.0, 60.0, 95.0}}, {"yLabel", "V"}, {"yData", {0.79, 0.84, 0.88}}};
+    CHECK(refusal([&] { SAS::sas_lower(high, kReal, kCard25, "Q1"); }) == SAS::SasErrorReason::FitRangeNotCovered);
 }
 
 TEST_CASE("SAS diode card: the single-point card the fit replaces misses the curves (root cause)", "[sas][diodecard]") {
