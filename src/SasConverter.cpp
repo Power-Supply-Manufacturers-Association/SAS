@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <optional>
 #include <variant>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -705,6 +706,44 @@ json diode_card_atom(const json& peas, const DiodeCardFit& card) {
     return atom;
 }
 
+// The DIODE_FORWARD_POINT stand-in (DiodePointCard in SasConverter.hpp says what the law assumes).
+DiodePointCard diode_point_card(const json& ds, const std::string& name, const SasLoweringRequest& rq) {
+    const std::string P = "manufacturerInfo.datasheetInfo.electrical.";
+    if (rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR)
+        fail(SasErrorReason::PiecewiseLinearDiodeNotAvailable, {},
+             "diode '" + name + "': one forward point gives no slope for a piecewise-linear diode (request SPICE_DIODE_CARD)");
+    if (ds.contains("curves") && ds.at("curves").is_object() && ds.at("curves").contains("forwardVoltageVsCurrent"))
+        fail(SasErrorReason::InvalidRequest, {"standIn"},
+             "diode '" + name + "' has a forward curve: it is lowered from the curve, not from a stand-in");
+    const json& el = ds.at("electrical");
+    auto value = [&](const char* key) {
+        if (!el.contains(key))
+            fail(SasErrorReason::MissingField, {P + key}, "diode '" + name + "' states no electrical." + key +
+                 "; the one-point card needs the printed V_F and the I_F it is printed at");
+        const json& x = el.at(key);
+        if (!x.is_number() || !std::isfinite(x.get<double>()) || !(x.get<double>() > 0.0))
+            fail(SasErrorReason::InvalidValue, {P + key}, "diode '" + name + "' electrical." + key +
+                 " is not a positive number: " + x.dump());
+        return x.get<double>();
+    };
+    DiodePointCard c{value("forwardVoltage"), value("forwardVoltageAt"), 0.0, IDEAL_DIODE_N, IDEAL_DIODE_RS};
+    const double vj = c.forwardVoltage - c.seriesResistance * c.forwardCurrent;
+    c.saturationCurrent = c.forwardCurrent / std::expm1(vj / (c.emissionCoefficient * IDEAL_DIODE_VT));
+    if (!(c.saturationCurrent >= std::numeric_limits<double>::min()) || !std::isfinite(c.saturationCurrent))
+        fail(SasErrorReason::InvalidValue, {P + "forwardVoltage"},
+             "diode '" + name + "': no single junction passes through " + num(c.forwardVoltage) + " V at " +
+             num(c.forwardCurrent) + " A (IS " + num(c.saturationCurrent) + " A)");
+    return c;
+}
+
+// Its atom: the record itself, its modelParams replaced by the card (the stored ones are not the printed point).
+json diode_point_atom(const json& peas, const DiodePointCard& c) {
+    json atom = record_atom(peas, "diode");
+    atom["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["modelParams"] =
+        json{{"is", c.saturationCurrent}, {"n", c.emissionCoefficient}, {"rs", c.seriesResistance}};
+    return atom;
+}
+
 // The ideal diode has no forward curve: a PIECEWISE_LINEAR request cannot be met (S10 open point 2).
 void refuse_ideal_pwl(const SasLoweringRequest& rq, const std::string& name) {
     if (rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR)
@@ -824,13 +863,22 @@ json diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLower
                  "(a package of differing diodes carries per-diode electricals in dies[]); a "
                  "single-diode leaf needs one diode's values");
         const json& ds = *datasheet_info(peas.at("semiconductor").at("diode"));
-        if (is_tvs(ds)) return tvs_leaf(peas, ds, rq, name, out);
+        if (is_tvs(ds)) {
+            if (rq.standIn())
+                fail(SasErrorReason::InvalidRequest, {"standIn"}, "TVS '" + name + "' has its own model, not a stand-in");
+            return tvs_leaf(peas, ds, rq, name, out);
+        }
         if (!elecOpt->get_forward_voltage())
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");
-        const LinearDiodeFit& fit = diode_fit(*datasheet_info(peas.at("semiconductor").at("diode")), name, rq, out);
-        atom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
-                                                               : diode_card_atom(peas, *out.diodeCard);
+        if (rq.standIn()) {   // DIODE_FORWARD_POINT: sas_lower refused any other
+            out.diodePointCard = diode_point_card(ds, name, rq);
+            atom = diode_point_atom(peas, *out.diodePointCard);
+        } else {
+            const LinearDiodeFit& fit = diode_fit(ds, name, rq, out);
+            atom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
+                                                                   : diode_card_atom(peas, *out.diodeCard);
+        }
     } else {
         // The requirements seed. A diode that is not selected yet may state the junction capacitance it is
         // designed with (inputs.designRequirements.junctionCapacitance at junctionCapacitanceVr); the seed
@@ -980,9 +1028,14 @@ json multi_diode_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
         if (!ds.at("electrical").contains("forwardVoltage"))
             fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical.forwardVoltage"},
                  "real diode '" + name + "': electrical.forwardVoltage missing");
-        const LinearDiodeFit& fit = diode_fit(ds, name, rq, out);
-        diodeAtom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
-                                                                    : diode_card_atom(peas, *out.diodeCard);
+        if (rq.standIn()) {   // DIODE_FORWARD_POINT: sas_lower refused any other
+            out.diodePointCard = diode_point_card(ds, name, rq);
+            diodeAtom = diode_point_atom(peas, *out.diodePointCard);
+        } else {
+            const LinearDiodeFit& fit = diode_fit(ds, name, rq, out);
+            diodeAtom = rq.diodeModel() == DiodeModel::PIECEWISE_LINEAR ? make_pwl_diode_atom(fit, rq.offState())
+                                                                        : diode_card_atom(peas, *out.diodeCard);
+        }
     } else {
         refuse_ideal_pwl(rq, name);
         diodeAtom = seed_atom(peas, "diode", name);
@@ -1157,6 +1210,12 @@ SasLoweringRequest SasLoweringRequest::spice_diode_card(std::optional<double> ju
     return SasLoweringRequest(DiodeModel::SPICE_DIODE_CARD, std::nullopt, junctionTemperature, cossModel);
 }
 
+SasLoweringRequest SasLoweringRequest::with_stand_in(SemiconductorStandIn standIn) const {
+    SasLoweringRequest r = *this;
+    r.standIn_ = standIn;
+    return r;
+}
+
 const DiodeOffState& SasLoweringRequest::offState() const {
     if (!offState_)
         fail(SasErrorReason::InvalidRequest, {"offState"}, "a SPICE_DIODE_CARD request has no diode off state");
@@ -1165,6 +1224,14 @@ const DiodeOffState& SasLoweringRequest::offState() const {
 
 SasLoweringRequest request_from_json(const json& r) {
     if (!r.is_object()) fail(SasErrorReason::InvalidRequest, {}, "the lowering request is not an object");
+    // standIn is optional; present, it is one of the names.
+    if (r.contains("standIn")) {
+        if (r.at("standIn") != "DIODE_FORWARD_POINT")
+            fail(SasErrorReason::InvalidRequest, {"standIn"}, "the request's standIn is not DIODE_FORWARD_POINT");
+        json rest = r;
+        rest.erase("standIn");
+        return request_from_json(rest).with_stand_in(SemiconductorStandIn::DIODE_FORWARD_POINT);
+    }
     // junctionTemperature is optional (a DATASHEET lowering refuses its absence, sas_lower); present, it is a number.
     std::optional<double> tj;
     if (r.contains("junctionTemperature")) {
@@ -1224,6 +1291,15 @@ SasLowering sas_lower(const json& peas, const PEAS::Fidelity& fidelity, const Sa
         fail(SasErrorReason::JunctionTemperatureNotStated, {"junctionTemperature"},
              "DATASHEET lowering of '" + name + "' needs the analysis junction temperature; the request states none");
     const auto& semi = peas.at("semiconductor");
+    if (rq.standIn()) {
+        bool applies = false;
+        switch (*rq.standIn()) {
+            case SemiconductorStandIn::DIODE_FORWARD_POINT: applies = semi.contains("diode"); break;
+        }
+        if (!applies || fidelity.origin != PEAS::Fidelity::Origin::DATASHEET)
+            fail(SasErrorReason::InvalidRequest, {"standIn"},
+                 "the stand-in asked for '" + name + "' does not apply to it (kind of part, or not a DATASHEET lowering)");
+    }
     SasLowering out;
     if (semi.contains("mosfet")) out.leaf = mosfet_leaf(peas, fidelity, rq, name, out);
     else if (semi.contains("diode"))

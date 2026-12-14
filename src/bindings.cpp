@@ -18,5 +18,6 @@ PYBIND11_MODULE(PySAS, m) {
           "Convert a SAS semiconductor PEAS document to a CIAS leaf. request (required, no defaults): "
           "{\"diodeModel\": \"PIECEWISE_LINEAR\" | \"SPICE_DIODE_CARD\", \"junctionTemperature\": degC (required for DATASHEET lowerings only), "
           "\"cossModel\": \"PIECEWISE_LINEAR_CHARGE\" | \"PIECEWISE_LINEAR_CAPACITANCE\" (required for DATASHEET MOSFETs with a Coss curve only), "
+          "\"standIn\": \"DIODE_FORWARD_POINT\" (optional: a diode without a forward curve, from its printed V_F at I_F), "
           "\"offState\": {\"kind\": \"open\"} | {\"kind\": \"parallelConductance\", \"conductance\": S} (PIECEWISE_LINEAR only)}.");
 }

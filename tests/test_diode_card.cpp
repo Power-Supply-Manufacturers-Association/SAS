@@ -244,6 +244,63 @@ TEST_CASE("SAS diode card: a MOSFET without a rated body-diode current is fitted
     CHECK(refusal([&] { SAS::sas_lower(high, kReal, kCard25, "Q1"); }) == SAS::SasErrorReason::FitRangeNotCovered);
 }
 
+TEST_CASE("SAS diode stand-in: a diode without a curve runs through its own printed V_F at I_F", "[sas][diodecard][standin]") {
+    // Ruling 141 (Alf 2026-12-14). B520C: V_F = 0.55 V at 5 A; IS = 5 / (exp((0.55 - 5e-6) / 0.025852) - 1) by hand.
+    using R = SAS::SasErrorReason;
+    using S = SAS::SemiconductorStandIn;
+    const json doc = json::parse(kB520C);
+    const SAS::SasLoweringRequest point = kCard25.with_stand_in(S::DIODE_FORWARD_POINT);
+    // Not asked for: refused as before.
+    CHECK(refusal([&] { SAS::sas_lower(doc, kReal, kCard25, "D1"); }) == R::DiodeCurveMissing);
+
+    const SAS::SasLowering low = SAS::sas_lower(doc, kReal, point, "D1");
+    REQUIRE(low.diodePointCard.has_value());
+    CHECK_FALSE(low.diodeCard.has_value());
+    CHECK_FALSE(low.diode.has_value());
+    const SAS::DiodePointCard& c = *low.diodePointCard;
+    CHECK(c.forwardVoltage == 0.55);
+    CHECK(c.forwardCurrent == 5.0);
+    CHECK(rel_near(c.saturationCurrent, 5.0 / (std::exp(0.549995 / 0.025852) - 1.0), 1e-9));
+    auto drop = [&](double i) {
+        return c.emissionCoefficient * SAS::IDEAL_DIODE_VT * std::log1p(i / c.saturationCurrent) + c.seriesResistance * i;
+    };
+    CHECK(rel_near(drop(5.0), 0.55, 1e-12));
+    CHECK(std::fabs(drop(0.5) - (0.55 - 0.025852 * std::log(10.0))) < 1e-4);   // 60 mV per decade, nothing more
+    // The emitted card is this one, not the record's stored modelParams (is 2e-05, n 1.02, rs 0.005).
+    const json& mp = find_component(low.leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo")
+                         .at("datasheetInfo").at("modelParams");
+    CHECK(mp == json{{"is", c.saturationCurrent}, {"n", 1.0}, {"rs", SAS::IDEAL_DIODE_RS}});
+    CHECK(emitted(low.leaf).find(" N=1 RS=1e-06 CJO=") != std::string::npos);
+    CHECK(emitted(low.leaf).find("BV=20") != std::string::npos);
+
+    // Without the whole point the part is refused; the missing half is named.
+    for (const char* key : {"forwardVoltage", "forwardVoltageAt"}) {
+        INFO(key);
+        json part = doc;
+        datasheet(part, "diode")["electrical"].erase(key);
+        if (std::string(key) == "forwardVoltageAt")
+            CHECK(refusal([&] { SAS::sas_lower(part, kReal, point, "D1"); }) == R::MissingField);
+        else
+            CHECK_THROWS(SAS::sas_lower(part, kReal, point, "D1"));
+        datasheet(part, "diode")["electrical"][key] = 0.0;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, point, "D1"); }) == R::InvalidValue);
+    }
+    // Never ignored where it does not apply.
+    CHECK(refusal([&] { SAS::sas_lower(json::parse(kMUR460), kReal, point, "D1"); }) == R::InvalidRequest);       // has the curve
+    CHECK(refusal([&] { SAS::sas_lower(json::parse(kCSD16415Q5), kReal, point, "Q1"); }) == R::InvalidRequest);   // a MOSFET
+    CHECK(refusal([&] { SAS::sas_lower(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), point, "D1"); }) == R::InvalidRequest);
+    CHECK(refusal([&] {
+        SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, std::nullopt)
+                                       .with_stand_in(S::DIODE_FORWARD_POINT), "D1");
+    }) == R::PiecewiseLinearDiodeNotAvailable);
+    // The JSON request.
+    const json rq{{"diodeModel", "SPICE_DIODE_CARD"}, {"junctionTemperature", 25.0}, {"standIn", "DIODE_FORWARD_POINT"}};
+    CHECK(SAS::sas_to_cias(doc, kReal, SAS::request_from_json(rq), "D1") == low.leaf);
+    json bad = rq;
+    bad["standIn"] = "GENERIC";
+    CHECK(refusal([&] { SAS::request_from_json(bad); }) == R::InvalidRequest);
+}
+
 TEST_CASE("SAS diode card: the single-point card the fit replaces misses the curves (root cause)", "[sas][diodecard]") {
     // The card CIAS built before from one point, IS = I0 exp(-Vf/Vt), N = 1, RS = 1e-6, against the same curves and
     // the same bound: every one is refused by DIODE_CARD_MAX_RELATIVE_ERROR. Values from diodecard_expected.py.

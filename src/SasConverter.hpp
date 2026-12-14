@@ -344,6 +344,30 @@ struct TvsLowering {
     TvsForwardModel forward;
 };
 
+// ── Stand-ins: a real part simulated from less than its full data ──
+
+// The stand-in the CALLER asks for on one part (SasLoweringRequest::standIn). Not stated, a part without the data its
+// model needs is refused. One value per way to model such a part; a new way is a new value.
+enum class SemiconductorStandIn {
+    DIODE_FORWARD_POINT   // a diode without a forward curve: its own printed V_F at I_F (DiodePointCard)
+};
+
+// The one-point diode card (Alf 2026-12-14, ruling 141): the SPICE junction V(I) = N Vt ln(1 + I / IS) + RS I through the
+// record's electrical.forwardVoltage at electrical.forwardVoltageAt. One point gives one parameter, IS. Assumed:
+//   N = 1 (IDEAL_DIODE_N), the ideal junction, Vt the simulator's (27 degC);
+//   no series resistance: RS = IDEAL_DIODE_RS = 1e-6 Ohm, as the ideal diode's card, so RS adds nothing to the drop;
+//   the point is taken as it is: the record does not say whether V_F is typical or a maximum, nor at which temperature.
+// Away from the point the drop moves by 60 mV per decade of current only. A real diode's moves more, its series resistance
+// being part of the printed V_F: below I_F the card's drop (and loss) is too high, above I_F too low. The record's stored
+// modelParams are not used (they are not the printed point).
+struct DiodePointCard {
+    double forwardVoltage;        // V_F [V] of the record
+    double forwardCurrent;        // I_F [A] it is printed at
+    double saturationCurrent;     // IS [A] of the emitted card
+    double emissionCoefficient;   // N of the emitted card
+    double seriesResistance;      // RS [Ohm] of the emitted card
+};
+
 // sas_lower: the leaf plus what the lowering decided. sas_to_cias(...) == sas_lower(...).leaf.
 struct SasLowering {
     nlohmann::json leaf;
@@ -353,6 +377,7 @@ struct SasLowering {
     std::optional<DiodeCardFit> bodyDiodeCard;   // DATASHEET MOSFET, SPICE_DIODE_CARD: the emitted body-diode card
     std::optional<DiodeCardFit> diodeCard;       // DATASHEET diode, SPICE_DIODE_CARD: the emitted card (all equal)
     std::optional<TvsLowering> tvs;              // DATASHEET TVS diode (ruling 25)
+    std::optional<DiodePointCard> diodePointCard;   // the DIODE_FORWARD_POINT stand-in: the emitted card (all equal)
 };
 
 class SasConversionError : public std::runtime_error {
@@ -397,6 +422,11 @@ public:
                                                      std::optional<CossModel> cossModel);
     static SasLoweringRequest spice_diode_card(std::optional<double> junctionTemperature,
                                                std::optional<CossModel> cossModel);
+    // The same request for a part the caller wants simulated with a stand-in. Refused where it does not apply, never
+    // ignored: InvalidRequest {"standIn"} for another kind of part, a REQUIREMENTS lowering, or a diode whose record has the
+    // curve; MissingField for a record without the printed point; PiecewiseLinearDiodeNotAvailable for PIECEWISE_LINEAR.
+    SasLoweringRequest with_stand_in(SemiconductorStandIn standIn) const;
+    const std::optional<SemiconductorStandIn>& standIn() const { return standIn_; }
     DiodeModel diodeModel() const { return diodeModel_; }
     const DiodeOffState& offState() const;   // PIECEWISE_LINEAR only; throws InvalidRequest otherwise
     const std::optional<double>& junctionTemperature() const { return junctionTemperature_; }
@@ -409,12 +439,13 @@ private:
     std::optional<DiodeOffState> offState_;
     std::optional<double> junctionTemperature_;
     std::optional<CossModel> cossModel_;
+    std::optional<SemiconductorStandIn> standIn_;
 };
 
 // The request from JSON (bindings / WASM): {"diodeModel": "PIECEWISE_LINEAR" | "SPICE_DIODE_CARD",
 // "junctionTemperature": <degC> (optional: required by DATASHEET lowerings only), "cossModel":
 // "PIECEWISE_LINEAR_CHARGE" | "PIECEWISE_LINEAR_CAPACITANCE" (optional: required by DATASHEET MOSFETs with a Coss
-// curve only), "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}} (offState for
+// curve only), "standIn": "DIODE_FORWARD_POINT" (optional), "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}} (offState for
 // PIECEWISE_LINEAR only). Anything malformed (including a junctionTemperature that is present but not a number, or a
 // cossModel that is present but not one of the two names) throws SasConversionError InvalidRequest.
 SasLoweringRequest request_from_json(const nlohmann::json& request);
