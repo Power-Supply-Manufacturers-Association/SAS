@@ -740,12 +740,13 @@ TEST_CASE("SAS DATASHEET MOSFET refusals on real records (Coss curve, body diode
     CHECK(refusal_fields([&] { SAS::sas_to_cias(asIs, real, kCard); })
           == std::vector<std::string>{"manufacturerInfo.datasheetInfo.curves.bodyDiodeVf"});
 
-    // With the curve but without I_S: v_min cannot be built.
+    // With the curve but without I_S: accepted, the fit runs to the curve's last drawn point (Alf 2026-12-14,
+    // follows ruling 146). Was refused MissingField {electrical.bodyDiodeContinuousCurrent}.
     json noIs = ipp045_with_body_diode();
     ds_of(noIs, "mosfet")["electrical"].erase("bodyDiodeContinuousCurrent");
-    CHECK(refusal([&] { SAS::sas_to_cias(noIs, real, kCard); }) == R::MissingField);
-    CHECK(refusal_fields([&] { SAS::sas_to_cias(noIs, real, kCard); })
-          == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent"});
+    CHECK_NOTHROW(SAS::sas_to_cias(noIs, real, kCard));
+    CHECK(SAS::sas_lower(noIs, real, kCard).bodyDiode->ratedCurrentSource
+          == SAS::FitCurrentSource::BODY_DIODE_CURVE_LAST_POINT);
 
     // The datasheet diagram's two curves (25 C and 125 C) as a PEAS curveFamily. Decision 2026-12-08 ("Curve
     // families"): lowered at the request's junction temperature, here 25 C, the member stated at 25 C. Alf
