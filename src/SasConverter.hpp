@@ -102,6 +102,7 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 #include "Fidelity.hpp"
 
@@ -349,7 +350,10 @@ struct TvsLowering {
 // The stand-in the CALLER asks for on one part (SasLoweringRequest::standIn). Not stated, a part without the data its
 // model needs is refused. One value per way to model such a part; a new way is a new value.
 enum class SemiconductorStandIn {
-    DIODE_FORWARD_POINT   // a diode without a forward curve: its own printed V_F at I_F (DiodePointCard)
+    DIODE_FORWARD_POINT,    // a diode without a forward curve: its own printed V_F at I_F (DiodePointCard)
+    MOSFET_PRINTED_VALUES   // a DATASHEET MOSFET whose channel is a real MOSFET (the VDMOS card) from its printed V_GS(th),
+                            // R_DS(on) at V_GS, R_G, C_iss / C_rss, plus a gate-drain capacitor from
+                            // its C_rss curve, instead of the ideal switch (PrintedMosfetModel); rulings 142/169/171
 };
 
 // The one-point diode card (Alf 2026-12-14, ruling 141): the SPICE junction V(I) = N Vt ln(1 + I / IS) + RS I through the
@@ -368,6 +372,57 @@ struct DiodePointCard {
     double seriesResistance;      // RS [Ohm] of the emitted card
 };
 
+// The MOSFET_PRINTED_VALUES stand-in (Alf 2026-12-14 ruling 142, 2026-12-19 rulings 169 and 171): the switch of a
+// DATASHEET MOSFET is replaced by the VDMOS card (ngspice's power-MOSFET model, the LTspice one) built from the
+// record's printed values, plus its own gate-drain capacitor built from the record's C_rss curve, so the gate has its
+// capacitances and the channel conducts gradually above the threshold (an input disconnect switch charged slowly by
+// its controller turns on in its saturation region). Everything else of the DATASHEET leaf stays:
+//   channel   : square law, VTO = electrical.gateThresholdVoltage (resolved), KP so that the channel resistance at
+//               electrical.onResistanceVgs is electrical.onResistance exactly, through the card's own weak-inversion
+//               smoothing: KP = 1 / (R_DS(on) * s ln(1 + exp((V_GS - VTO) / s))), s = VDMOS_SUBTHRESHOLD_SLOPE.
+//               No channel-length modulation, mobility degradation, drain/source resistance or temperature law
+//               (LAMBDA = THETA = RD = RS = MU = TCVTH = 0, MTRIODE = 1): the sheet prints none of them.
+//   gate      : RG = electrical.internalGateResistance (resolved, nominal), inside the card. CGS = C_iss - C_rss as
+//               printed at electrical.capacitanceMeasurementVds (a constant). The card carries NO gate-drain
+//               capacitance (CGDMIN = CGDMAX = 0: ngspice's DevCapVDMOS then gives 0, and vdmosload.c skips a zero
+//               capgd): the gate-drain capacitance is its own atom, below.
+//   gate-drain: a piecewiseLinearCapacitance (or piecewiseLinearCharge, the request's Coss model) atom from drain
+//               (pin 1) to gate (pin 2), v = V_DG, from curves.crssVsVds (measured at V_GS = 0, so V_DG = V_DS): the
+//               curve's points as they are; with the gate above the drain (v < 0, no graph) the capacitance holds its
+//               value at the curve's first point (which must be at or below 1 V, as for Coss) down to
+//               v = -electrical.gateSourceVoltageMax (the gate cannot go further above the drain than its rating
+//               with V_DS >= 0); above the curve it holds the last value (the atom's own continuation).
+//   drain-src : the Coss atom of the DATASHEET leaf, from curves.cossVsVds less that gate-drain capacitance point by
+//               point (C_ds = C_oss - C_gd on the union of both curves' voltages inside the Coss curve, C_gd taken with
+//               the same holds as its atom), so C_ds + C_gd is the measured C_oss at every voltage; every point must
+//               stay > 0 (InvalidValue naming both curves).
+//   body diode: the card fitted to curves.bodyDiodeVf (bodyDiodeCard) inside the VDMOS card (IS, N, RB = RS; BV = V_DSS,
+//               IBV = 1e-3 A, the ngspice diode card's own IBV, so it breaks down as the DATASHEET leaf's D card;
+//               CJO = TT = 0: its capacitance is the Coss atom's). The separate Dbody atom goes. SPICE_DIODE_CARD only
+//               (PiecewiseLinearDiodeNotAvailable otherwise).
+//   n-channel only (UnsupportedConfiguration for pChannel). A missing value or curve is MissingField naming it; a
+//   value that gives no physical card (C_iss <= C_rss, V_GS <= VTO, R_DS(on) <= 0, C_rss curve point <= 0, first C_rss
+//   point above 1 V, C_ds <= 0) is InvalidValue naming it.
+inline constexpr double VDMOS_SUBTHRESHOLD_SLOPE = 0.1;   // V: KSUBTHRES of the card, ngspice's VDMOS value (not printed)
+inline constexpr double VDMOS_BODY_DIODE_IBV = 1e-3;      // A: the ngspice diode card's own IBV (see above)
+struct PrintedMosfetModel {
+    double thresholdVoltage;            // VTO [V]: electrical.gateThresholdVoltage, resolved (nominal)
+    double onResistance;                // [Ohm]: electrical.onResistance
+    double onResistanceVgs;             // [V]: electrical.onResistanceVgs, where the channel gives onResistance exactly
+    double transconductance;            // KP [A/V^2]
+    double inputCapacitance;            // C_iss [F]: electrical.inputCapacitance
+    double reverseTransferCapacitance;  // C_rss [F]: electrical.reverseTransferCapacitance
+    double capacitanceMeasurementVds;   // [V]: electrical.capacitanceMeasurementVds, where both are printed
+    double gateSourceCapacitance;       // CGS = C_iss - C_rss [F]
+    double gateResistance;              // RG [Ohm]: electrical.internalGateResistance, resolved (nominal)
+    double subthresholdSlope;           // KSUBTHRES [V] (VDMOS_SUBTHRESHOLD_SLOPE)
+    // The gate-drain atom: (V_DG [V], C_gd [F]) as emitted, the first point the gate-above-drain hold at
+    // -electrical.gateSourceVoltageMax, then the curve's points.
+    std::vector<std::pair<double, double>> gateDrainCapacitance;
+    CurveSelection gateDrainCurve;      // which crssVsVds curve was used
+    double minimumDrainSourceCapacitance;   // the smallest C_oss - C_gd point of the Coss atom [F] (> 0)
+};
+
 // sas_lower: the leaf plus what the lowering decided. sas_to_cias(...) == sas_lower(...).leaf.
 struct SasLowering {
     nlohmann::json leaf;
@@ -378,6 +433,7 @@ struct SasLowering {
     std::optional<DiodeCardFit> diodeCard;       // DATASHEET diode, SPICE_DIODE_CARD: the emitted card (all equal)
     std::optional<TvsLowering> tvs;              // DATASHEET TVS diode (ruling 25)
     std::optional<DiodePointCard> diodePointCard;   // the DIODE_FORWARD_POINT stand-in: the emitted card (all equal)
+    std::optional<PrintedMosfetModel> printedMosfet;   // the MOSFET_PRINTED_VALUES stand-in: the emitted VDMOS card
 };
 
 class SasConversionError : public std::runtime_error {
@@ -445,7 +501,7 @@ private:
 // The request from JSON (bindings / WASM): {"diodeModel": "PIECEWISE_LINEAR" | "SPICE_DIODE_CARD",
 // "junctionTemperature": <degC> (optional: required by DATASHEET lowerings only), "cossModel":
 // "PIECEWISE_LINEAR_CHARGE" | "PIECEWISE_LINEAR_CAPACITANCE" (optional: required by DATASHEET MOSFETs with a Coss
-// curve only), "standIn": "DIODE_FORWARD_POINT" (optional), "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}} (offState for
+// curve only), "standIn": "DIODE_FORWARD_POINT" | "MOSFET_PRINTED_VALUES" (optional), "offState": {"kind": "open"} | {"kind": "parallelConductance", "conductance": <S>}} (offState for
 // PIECEWISE_LINEAR only). Anything malformed (including a junctionTemperature that is present but not a number, or a
 // cossModel that is present but not one of the two names) throws SasConversionError InvalidRequest.
 SasLoweringRequest request_from_json(const nlohmann::json& request);

@@ -517,3 +517,195 @@ TEST_CASE("SAS TVS: what the model needs and is not stated is refused with a typ
                              SAS::SasLoweringRequest::piecewise_linear_diode(SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CHARGE), "TVS1");
           }) == R::PiecewiseLinearDiodeNotAvailable);
 }
+
+// ── The MOSFET_PRINTED_VALUES stand-in (rulings 142, 169, 171; Alf 2026-12-14 and 2026-12-19) ─────────────────────
+namespace {
+// CSD16415Q5 (TAS verbatim, standin_fixtures.inc) plus what the stand-in reads that the fixture predates, as test
+// input: C_iss 3150 pF, C_rss 175 pF (SLPS259A p.3, at 12.5 V, already in the record), R_G 1.2 / 2.4 Ohm (SLPS259A
+// p.3), and the C_rss curve digitised from SLPS259A p.5 Fig. 5 (two independent readers, max 0.7 % apart;
+// /home/alf/PSMA/refdesigns_work/dg169/crss_curves.json).
+json printed_csd16415q5() {
+    json doc = json::parse(kCSD16415Q5);
+    json& ds = datasheet(doc, "mosfet");
+    ds["electrical"]["inputCapacitance"] = 3.15e-9;
+    ds["electrical"]["reverseTransferCapacitance"] = 1.75e-10;
+    ds["electrical"]["internalGateResistance"] = json{{"nominal", 1.2}, {"maximum", 2.4}};
+    ds["curves"]["crssVsVds"] = json{
+        {"xLabel", "Drain-source voltage [V]"}, {"yLabel", "Reverse transfer capacitance [F]"},
+        {"xData", {0.063389, 0.40352, 0.69898, 0.9001, 1.5011, 2.1989, 3.5001, 4.7988, 5.9981, 8.002, 9.9982, 12.0,
+                   13.999, 16.0, 17.999, 20.001, 24.932}},
+        {"yData", {6.554e-10, 5.527e-10, 4.977e-10, 4.706e-10, 4.123e-10, 3.651e-10, 3.075e-10, 2.675e-10, 2.403e-10,
+                   2.068e-10, 1.831e-10, 1.661e-10, 1.535e-10, 1.444e-10, 1.381e-10, 1.34e-10, 1.299e-10}},
+        {"conditions", {{"gateSourceVoltage", 0.0}, {"frequency", 1e6}}}};
+    return doc;
+}
+}  // namespace
+
+TEST_CASE("SAS MOSFET_PRINTED_VALUES: a VDMOS card from printed values plus a gate-drain capacitor from the Crss curve",
+          "[sas][printedmosfet]") {
+    using R = SAS::SasErrorReason;
+    using S = SAS::SemiconductorStandIn;
+    const SAS::SasLoweringRequest cap =
+        SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE)
+            .with_stand_in(S::MOSFET_PRINTED_VALUES);
+    const json doc = printed_csd16415q5();
+    const SAS::SasLowering low = SAS::sas_lower(doc, kReal, cap, "Q2");
+    REQUIRE(low.printedMosfet.has_value());
+    const SAS::PrintedMosfetModel& m = *low.printedMosfet;
+    // Expected values computed independently (python: 1/(Ron*s*log1p(exp((Vgs-VTO)/s))), numpy.interp on both curves).
+    CHECK(m.thresholdVoltage == 1.5);
+    CHECK(rel_near(m.transconductance, 118.835412953, 1e-9));
+    CHECK(rel_near(m.gateSourceCapacitance, 2.975e-9, 1e-12));
+    CHECK(m.gateResistance == 1.2);
+    CHECK(m.subthresholdSlope == 0.1);
+    REQUIRE(m.gateDrainCapacitance.size() == 18);
+    CHECK(m.gateDrainCapacitance.front() == std::make_pair(-16.0, 6.554e-10));   // gate above drain: the 0 V value held
+    CHECK(m.gateDrainCapacitance[1] == std::make_pair(0.063389, 6.554e-10));
+    CHECK(m.gateDrainCapacitance.back() == std::make_pair(24.932, 1.299e-10));
+    CHECK(rel_near(m.minimumDrainSourceCapacitance, 1.7971e-9, 1e-9));
+
+    // The switch atom carries the VDMOS card: no gate-drain capacitance of its own, the body diode inside.
+    const json& q = find_component(low.leaf, "Q").at("semiconductor").at("mosfet");
+    REQUIRE(q.contains("spiceModel"));
+    CHECK(q.at("spiceModel").at("modelType") == "VDMOS");
+    const json& p = q.at("spiceModel").at("parameters");
+    CHECK(p.at("cgdmin") == 0.0);
+    CHECK(p.at("cgdmax") == 0.0);
+    CHECK(p.at("rg") == 1.2);
+    CHECK(p.at("vto") == 1.5);
+    CHECK(p.at("bv") == 25.0);
+    CHECK(p.at("is") == low.bodyDiodeCard->saturationCurrent);
+    CHECK(p.at("rb") == low.bodyDiodeCard->seriesResistance);
+    CHECK(p.at("cjo") == 0.0);
+    // The gate-drain atom: drain (pin 1) to gate (pin 2), the points above.
+    const json& cgd = find_component(low.leaf, "Cgd").at("behavioral");
+    CHECK(cgd.at("nature") == "piecewiseLinearCapacitance");
+    REQUIRE(cgd.at("points").size() == 18);
+    CHECK(cgd.at("points")[0].at("voltage") == -16.0);
+    CHECK(cgd.at("points")[0].at("capacitance") == 6.554e-10);
+    bool drainPin = false, gatePin = false;
+    for (const auto& n : low.leaf.at("connections"))
+        for (const auto& e : n.at("endpoints"))
+            if (e.contains("component") && e.at("component") == "Cgd") {
+                if (n.at("name") == "drain" && e.at("pin") == "1") drainPin = true;
+                if (n.at("name") == "gate" && e.at("pin") == "2") gatePin = true;
+            }
+    CHECK(drainPin);
+    CHECK(gatePin);
+    // The Coss atom is C_oss - C_gd on the union of both curves' voltages (14 + 6 Crss-only points inside the Coss
+    // range), after the v_min point.
+    const json& coss = find_component(low.leaf, "Coss").at("behavioral").at("points");
+    REQUIRE(coss.size() == 21);
+    CHECK(coss[0].at("voltage") == low.coss->belowZeroVoltage);
+    CHECK(rel_near(coss[0].at("capacitance").get<double>(), 7.1416e-9, 1e-9));
+    CHECK(rel_near(coss[1].at("capacitance").get<double>(), 7.1416e-9, 1e-9));        // 0.063389 V
+    bool sawCrssOnly = false;
+    for (const auto& pt : coss)
+        if (pt.at("voltage") == 0.69898) {   // a Crss-only voltage: the Coss curve interpolated there
+            sawCrssOnly = true;
+            CHECK(rel_near(pt.at("capacitance").get<double>(), 5.88964850377e-09, 1e-9));
+        }
+    CHECK(sawCrssOnly);
+    CHECK(rel_near(coss.back().at("capacitance").get<double>(), 1.7971e-9, 1e-9));   // 24.932 V
+    // No separate body diode; the emitted subckt has the M element and its VDMOS card.
+    CHECK_THROWS(find_component(low.leaf, "Dbody"));
+    const std::string sub = emitted(low.leaf);
+    CHECK_THAT(sub, Catch::Matchers::ContainsSubstring(" VDMOS("));
+    CHECK_THAT(sub, Catch::Matchers::ContainsSubstring("cgdmax=0 "));
+    CHECK_THAT(sub, Catch::Matchers::ContainsSubstring("* piecewiseLinearCapacitance Cgd"));
+    // The charge model: the same gate-drain capacitance as a non-decreasing charge table.
+    const SAS::SasLowering lq = SAS::sas_lower(doc, kReal, kCard25.with_stand_in(S::MOSFET_PRINTED_VALUES), "Q2");
+    const json& qpts = find_component(lq.leaf, "Cgd").at("behavioral").at("points");
+    CHECK(find_component(lq.leaf, "Cgd").at("behavioral").at("nature") == "piecewiseLinearCharge");
+    REQUIRE(qpts.size() == 18);
+    CHECK(qpts[0].at("charge") == 0.0);
+    CHECK(rel_near(qpts[1].at("charge").get<double>(), 6.554e-10 * (0.063389 + 16.0), 1e-12));
+    // Without the stand-in the leaf is unchanged: Dbody, no Cgd, no card.
+    const SAS::SasLowering plain = SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::spice_diode_card(
+                                                      25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE), "Q2");
+    CHECK_FALSE(plain.printedMosfet.has_value());
+    CHECK_NOTHROW(find_component(plain.leaf, "Dbody"));
+    CHECK_THROWS(find_component(plain.leaf, "Cgd"));
+    CHECK_FALSE(find_component(plain.leaf, "Q").at("semiconductor").at("mosfet").contains("spiceModel"));
+    // The JSON request.
+    const json rq{{"diodeModel", "SPICE_DIODE_CARD"}, {"junctionTemperature", 25.0},
+                  {"cossModel", "PIECEWISE_LINEAR_CAPACITANCE"}, {"standIn", "MOSFET_PRINTED_VALUES"}};
+    CHECK(SAS::sas_to_cias(doc, kReal, SAS::request_from_json(rq), "Q2") == low.leaf);
+}
+
+TEST_CASE("SAS MOSFET_PRINTED_VALUES: refusals", "[sas][printedmosfet]") {
+    using R = SAS::SasErrorReason;
+    using S = SAS::SemiconductorStandIn;
+    const SAS::SasLoweringRequest cap =
+        SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE)
+            .with_stand_in(S::MOSFET_PRINTED_VALUES);
+    const json doc = printed_csd16415q5();
+    // Every printed value it is built from: zero -> InvalidValue; absent -> MissingField naming it (except
+    // gateThresholdVoltage and onResistance, which the SAS schema requires of every MOSFET record).
+    for (const char* key : {"gateThresholdVoltage", "onResistance"}) {
+        json part = doc;
+        datasheet(part, "mosfet")["electrical"][key] = 0.0;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    for (const char* key : {"onResistanceVgs", "inputCapacitance", "reverseTransferCapacitance",
+                            "capacitanceMeasurementVds", "internalGateResistance", "gateSourceVoltageMax"}) {
+        json part = doc;
+        datasheet(part, "mosfet")["electrical"].erase(key);
+        try {
+            SAS::sas_lower(part, kReal, cap, "Q2");
+            FAIL("accepted without " << key);
+        } catch (const SAS::SasConversionError& e) {
+            CHECK(e.reason() == R::MissingField);
+            CHECK(e.fields() == std::vector<std::string>{std::string("manufacturerInfo.datasheetInfo.electrical.") + key});
+        }
+        datasheet(part, "mosfet")["electrical"][key] = 0.0;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // no Crss curve
+        json part = doc;
+        datasheet(part, "mosfet")["curves"].erase("crssVsVds");
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::MissingField);
+    }
+    {   // a Crss point of 0 F
+        json part = doc;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["yData"][3] = 0.0;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // a Crss curve that starts above 1 V: its 0 V value is not on the graph
+        json part = doc;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["xData"][0] = 1.2;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["xData"][1] = 1.3;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["xData"][2] = 1.4;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["xData"][3] = 1.45;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // C_gd not below C_oss somewhere: C_ds would not be positive
+        json part = doc;
+        datasheet(part, "mosfet")["curves"]["crssVsVds"]["yData"][16] = 2.0e-9;   // 24.932 V, C_oss 1.927 nF there
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // C_iss not above C_rss
+        json part = doc;
+        datasheet(part, "mosfet")["electrical"]["inputCapacitance"] = 1.75e-10;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // R_DS(on) printed at a V_GS not above the threshold
+        json part = doc;
+        datasheet(part, "mosfet")["electrical"]["onResistanceVgs"] = 1.5;
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+    {   // p-channel
+        json part = doc;
+        datasheet(part, "mosfet")["part"]["subType"] = "pChannel";
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::UnsupportedConfiguration);
+    }
+    // PIECEWISE_LINEAR body diode: the VDMOS card carries a SPICE diode.
+    CHECK(refusal([&] {
+        SAS::sas_lower(doc, kReal, SAS::SasLoweringRequest::piecewise_linear_diode(
+                                       SAS::DiodeOffState::open(), 25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE)
+                                       .with_stand_in(S::MOSFET_PRINTED_VALUES), "Q2");
+    }) == R::PiecewiseLinearDiodeNotAvailable);
+    // Never ignored where it does not apply: a diode, a REQUIREMENTS lowering.
+    CHECK(refusal([&] { SAS::sas_lower(json::parse(kMUR460), kReal, cap, "D1"); }) == R::InvalidRequest);
+    CHECK(refusal([&] { SAS::sas_lower(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), cap, "Q2"); }) == R::InvalidRequest);
+}

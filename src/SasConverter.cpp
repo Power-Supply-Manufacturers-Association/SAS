@@ -432,8 +432,12 @@ json make_pwl_capacitance_atom(const std::vector<std::pair<double, double>>& vc)
 
 // DATASHEET Coss and body diode of a MOSFET (see SasConverter.hpp). Fills out.coss / out.bodyDiode and returns the
 // two atoms (Coss, Dbody).
+// gateDrain (the MOSFET_PRINTED_VALUES stand-in): the gate-drain capacitance as its atom gives it (points with held
+// ends), subtracted from the Coss curve point by point on the union of both curves' voltages inside the Coss curve;
+// the smallest result is written to *minDrainSource. Absent, the Coss curve is used as it is.
 std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& name, const SasLoweringRequest& rq,
-                                        SasLowering& out) {
+                                        SasLowering& out, const XY* gateDrain = nullptr,
+                                        double* minDrainSource = nullptr) {
     const json& dev = peas.at("semiconductor").at("mosfet");
     const json& ds = *datasheet_info(dev);
     const double tj = rq.junctionTemperature().value();   // sas_lower refused a DATASHEET request without it
@@ -441,7 +445,7 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     const CurveReasons cr{SasErrorReason::CossCurveMissing, SasErrorReason::CossCurveInvalid};
     const std::string cossField = CURVES + "cossVsVds";
     const SelectedCurve cossSel = select_curve(ds, "cossVsVds", cr, name, tj);
-    const XY& coss = cossSel.xy;
+    XY coss = cossSel.xy;
     // The part has a Coss curve: the request must say which model it is lowered to (decision 1, 2026-12-08 evening).
     if (!rq.cossModel())
         fail(SasErrorReason::CossModelNotStated, {"cossModel"},
@@ -461,6 +465,29 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
                 fail(SasErrorReason::CossCapacitanceNotPositive, {cossField},
                      "'" + name + "' cossVsVds point " + std::to_string(k) + " has a zero capacitance; the "
                      "piecewiseLinearCapacitance atom needs C > 0 at every point");
+
+    if (gateDrain) {
+        // C_ds = C_oss - C_gd on the union of the voltages of both curves inside [first, last] Coss voltage.
+        std::vector<double> grid = coss.x;
+        for (double v : gateDrain->x)
+            if (v > coss.x.front() && v < coss.x.back()) grid.push_back(v);
+        std::sort(grid.begin(), grid.end());
+        grid.erase(std::unique(grid.begin(), grid.end()), grid.end());
+        XY cds;
+        double cMin = std::numeric_limits<double>::max();
+        for (size_t k = 0; k < grid.size(); ++k) {
+            const double c = interp(cossSel.xy, grid[k]) - interp(*gateDrain, grid[k]);
+            if (!(c > 0.0))
+                fail(SasErrorReason::InvalidValue, {cossField, CURVES + "crssVsVds"},
+                     "'" + name + "' C_oss - C_gd is " + num(c) + " F at " + num(grid[k]) + " V: the gate-drain "
+                     "capacitance is not below the output capacitance there");
+            cMin = std::min(cMin, c);
+            cds.x.push_back(grid[k]);
+            cds.y.push_back(c);
+        }
+        coss = std::move(cds);
+        if (minDrainSource) *minDrainSource = cMin;
+    }
 
     // Body diode curve: x = I_SD [A], y = V_SD [V] (SAS docs/schema.md, bodyDiodeVf)
     const CurveReasons br{SasErrorReason::BodyDiodeCurveMissing, SasErrorReason::BodyDiodeCurveInvalid};
@@ -590,10 +617,116 @@ void require_mosfet_channel(const json& peas, const std::string& name) {
              "mosfet '" + name + "' channel " + ch->dump() + " is not one switch (nChannel/pChannel)");
 }
 
+// ── The MOSFET_PRINTED_VALUES stand-in (PrintedMosfetModel in SasConverter.hpp says what the model assumes) ──
+
+// electrical.<key> of a MOSFET record as a positive finite number (a dimensionWithTolerance resolved to its nominal):
+// absent -> MissingField naming it, present but not such a number -> InvalidValue naming it.
+double printed_mosfet_value(const json& el, const char* key, const std::string& name) {
+    const std::string f = std::string("manufacturerInfo.datasheetInfo.electrical.") + key;
+    if (!el.contains(key))
+        fail(SasErrorReason::MissingField, {f}, "mosfet '" + name + "' states no electrical." + key +
+             ", which the MOSFET_PRINTED_VALUES stand-in is built from");
+    double v = 0.0;
+    try {
+        v = el.at(key).is_object() ? PEAS::resolve_dimensional_values(el.at(key)) : el.at(key).get<double>();
+    } catch (const std::exception&) {
+        fail(SasErrorReason::InvalidValue, {f}, "mosfet '" + name + "' electrical." + key + " has no numeric value: " +
+             el.at(key).dump());
+    }
+    if (!std::isfinite(v) || !(v > 0.0))
+        fail(SasErrorReason::InvalidValue, {f}, "mosfet '" + name + "' electrical." + key +
+             " must be a positive finite number, got " + num(v));
+    return v;
+}
+
+// The printed values, the channel and gate of the card, and the gate-drain capacitance (points as its atom emits
+// them, with the gate-above-drain hold). Fills everything of PrintedMosfetModel but minimumDrainSourceCapacitance.
+PrintedMosfetModel printed_mosfet_model(const json& peas, const std::string& name, const SasLoweringRequest& rq) {
+    const json& dev = peas.at("semiconductor").at("mosfet");
+    const json& ds = *datasheet_info(dev);
+    const json& el = ds.at("electrical");
+    const std::string E = "manufacturerInfo.datasheetInfo.electrical.";
+    if (rq.diodeModel() != DiodeModel::SPICE_DIODE_CARD)
+        fail(SasErrorReason::PiecewiseLinearDiodeNotAvailable, {"diodeModel"},
+             "mosfet '" + name + "': the MOSFET_PRINTED_VALUES stand-in carries its body diode inside the VDMOS card "
+             "(the SPICE diode card); a PIECEWISE_LINEAR request cannot be met");
+    const json& part = ds.contains("part") ? ds.at("part") : json::object();
+    if (!part.contains("subType") || part.at("subType") != "nChannel")
+        fail(SasErrorReason::UnsupportedConfiguration, {"manufacturerInfo.datasheetInfo.part.subType"},
+             "mosfet '" + name + "': the MOSFET_PRINTED_VALUES stand-in is built for an n-channel MOSFET only");
+    PrintedMosfetModel m{};
+    m.thresholdVoltage = printed_mosfet_value(el, "gateThresholdVoltage", name);
+    m.onResistance = printed_mosfet_value(el, "onResistance", name);
+    m.onResistanceVgs = printed_mosfet_value(el, "onResistanceVgs", name);
+    m.inputCapacitance = printed_mosfet_value(el, "inputCapacitance", name);
+    m.reverseTransferCapacitance = printed_mosfet_value(el, "reverseTransferCapacitance", name);
+    m.capacitanceMeasurementVds = printed_mosfet_value(el, "capacitanceMeasurementVds", name);
+    m.gateResistance = printed_mosfet_value(el, "internalGateResistance", name);
+    const double vgsMax = printed_mosfet_value(el, "gateSourceVoltageMax", name);
+    m.subthresholdSlope = VDMOS_SUBTHRESHOLD_SLOPE;
+    if (!(m.onResistanceVgs > m.thresholdVoltage))
+        fail(SasErrorReason::InvalidValue, {E + "onResistanceVgs", E + "gateThresholdVoltage"},
+             "mosfet '" + name + "': R_DS(on) is printed at V_GS " + num(m.onResistanceVgs) + " V, not above V_GS(th) " +
+             num(m.thresholdVoltage) + " V");
+    if (!(m.inputCapacitance > m.reverseTransferCapacitance))
+        fail(SasErrorReason::InvalidValue, {E + "inputCapacitance", E + "reverseTransferCapacitance"},
+             "mosfet '" + name + "': C_iss " + num(m.inputCapacitance) + " F is not above C_rss " +
+             num(m.reverseTransferCapacitance) + " F, so C_gs = C_iss - C_rss is not positive");
+    const double s = m.subthresholdSlope;
+    const double x = (m.onResistanceVgs - m.thresholdVoltage) / s;
+    const double overdrive = x > 30.0 ? s * (x + std::log1p(std::exp(-x))) : s * std::log1p(std::exp(x));
+    m.transconductance = 1.0 / (m.onResistance * overdrive);
+    m.gateSourceCapacitance = m.inputCapacitance - m.reverseTransferCapacitance;
+    if (!std::isfinite(m.transconductance) || !(m.transconductance > 0.0))
+        fail(SasErrorReason::InvalidValue, {E + "onResistance"}, "mosfet '" + name + "': no finite KP");
+
+    // The gate-drain capacitance from curves.crssVsVds (V_DS [V] -> C_rss [F], at V_GS = 0 so V_DG = V_DS).
+    const CurveReasons rr{SasErrorReason::MissingField, SasErrorReason::InvalidValue};
+    const std::string crssField = CURVES + "crssVsVds";
+    const SelectedCurve crss = select_curve(ds, "crssVsVds", rr, name, rq.junctionTemperature().value());
+    for (size_t k = 0; k < crss.xy.y.size(); ++k)
+        if (!(crss.xy.y[k] > 0.0))
+            fail(SasErrorReason::InvalidValue, {crssField},
+                 "'" + name + "' crssVsVds point " + std::to_string(k) + " has a capacitance <= 0");
+    if (crss.xy.x.front() < 0.0 || crss.xy.x.front() > 1.0)
+        fail(SasErrorReason::InvalidValue, {crssField},
+             "'" + name + "' crssVsVds starts at " + num(crss.xy.x.front()) + " V, outside [0, 1] V: its value at "
+             "0 V (held with the gate above the drain) is not on the graph");
+    m.gateDrainCurve = crss.selection;
+    m.gateDrainCapacitance.emplace_back(-vgsMax, crss.xy.y.front());
+    for (size_t k = 0; k < crss.xy.x.size(); ++k) m.gateDrainCapacitance.emplace_back(crss.xy.x[k], crss.xy.y[k]);
+    return m;
+}
+
+// The VDMOS card of the stand-in (parameters named as ngspice's vdmos.c names them).
+json printed_mosfet_card(const PrintedMosfetModel& m, const DiodeCardFit& body, double vdss) {
+    return json{{"vto", m.thresholdVoltage}, {"kp", m.transconductance}, {"ksubthres", m.subthresholdSlope},
+                {"lambda", 0.0}, {"theta", 0.0}, {"mtriode", 1.0}, {"mu", 0.0}, {"tcvth", 0.0},
+                {"rd", 0.0}, {"rs", 0.0}, {"rg", m.gateResistance},
+                {"cgs", m.gateSourceCapacitance}, {"cgdmin", 0.0}, {"cgdmax", 0.0},
+                {"is", body.saturationCurrent}, {"n", body.cardEmissionCoefficient}, {"rb", body.seriesResistance},
+                {"bv", vdss}, {"ibv", VDMOS_BODY_DIODE_IBV}, {"cjo", 0.0}, {"tt", 0.0}};
+}
+
+// The gate-drain atom (pins 1 = drain, 2 = gate), in the request's Coss model.
+json printed_gate_drain_atom(const PrintedMosfetModel& m, CossModel model) {
+    if (model == CossModel::PIECEWISE_LINEAR_CAPACITANCE) return make_pwl_capacitance_atom(m.gateDrainCapacitance);
+    std::vector<std::pair<double, double>> vq;   // Q(v), trapezoidal (exact for C linear between points), Q = 0 first
+    double q = 0.0;
+    for (size_t k = 0; k < m.gateDrainCapacitance.size(); ++k) {
+        if (k > 0)
+            q += 0.5 * (m.gateDrainCapacitance[k - 1].second + m.gateDrainCapacitance[k].second)
+                 * (m.gateDrainCapacitance[k].first - m.gateDrainCapacitance[k - 1].first);
+        vq.emplace_back(m.gateDrainCapacitance[k].first, q);
+    }
+    return make_pwl_charge_atom(vq);
+}
+
 json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLoweringRequest& rq,
                  const std::string& name, SasLowering& out) {
     json switchAtom;
     std::optional<std::pair<json, json>> parasitics;   // (Coss, Dbody) atoms of a real part
+    std::optional<json> gateDrainAtom;                  // MOSFET_PRINTED_VALUES: the Cgd atom (the Dbody atom goes)
     const json& dev = peas.at("semiconductor").at("mosfet");
     const bool bound = dev.is_object() && dev.contains("manufacturerInfo");
     if (fidelity.is_real()) {
@@ -612,7 +745,22 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLowe
         // The switch atom is the record (valid PEAS): CIAS reads its electrical.onResistance and
         // gateThresholdVoltage.
         switchAtom = record_atom(peas, "mosfet");
-        parasitics = mosfet_parasitics(peas, name, rq, out);
+        if (rq.standIn() == SemiconductorStandIn::MOSFET_PRINTED_VALUES) {
+            PrintedMosfetModel m = printed_mosfet_model(peas, name, rq);
+            XY cgd;
+            for (const auto& [v, c] : m.gateDrainCapacitance) { cgd.x.push_back(v); cgd.y.push_back(c); }
+            parasitics = mosfet_parasitics(peas, name, rq, out, &cgd, &m.minimumDrainSourceCapacitance);
+            // the Coss model is stated (mosfet_parasitics refused a request without it), the body-diode card fitted
+            gateDrainAtom = printed_gate_drain_atom(m, *rq.cossModel());
+            switchAtom["semiconductor"]["mosfet"]["spiceModel"] = json{
+                {"modelType", "VDMOS"},
+                {"parameters", printed_mosfet_card(m, *out.bodyDiodeCard, dev.at("manufacturerInfo").at("datasheetInfo")
+                                                                     .at("electrical").at("drainSourceVoltage")
+                                                                     .get<double>())}};
+            out.printedMosfet = std::move(m);
+        } else {
+            parasitics = mosfet_parasitics(peas, name, rq, out);
+        }
     } else if (bound) {
         // A BOUND part is simulated with its own datasheet R_DS(on) / V_GS(th) at every fidelity (Alf 2026-12-03).
         // REQUIREMENTS keeps the switch ideal otherwise (no Coss, no body diode). The atom is the record (valid
@@ -656,14 +804,20 @@ json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLowe
         components.push_back(json{{"name", "Coss"}, {"data", parasitics->first}});
         drainEps.push_back(json{{"component", "Coss"}, {"pin", "1"}});
         sourceEps.push_back(json{{"component", "Coss"}, {"pin", "2"}});
-        components.push_back(json{{"name", "Dbody"}, {"data", parasitics->second}});
-        drainEps.push_back(json{{"component", "Dbody"}, {"pin", "cathode"}});   // body diode S->D
-        sourceEps.push_back(json{{"component", "Dbody"}, {"pin", "anode"}});
+        if (gateDrainAtom) {   // the VDMOS card carries the body diode; the gate-drain capacitor drain -> gate
+            components.push_back(json{{"name", "Cgd"}, {"data", *gateDrainAtom}});
+            drainEps.push_back(json{{"component", "Cgd"}, {"pin", "1"}});
+        } else {
+            components.push_back(json{{"name", "Dbody"}, {"data", parasitics->second}});
+            drainEps.push_back(json{{"component", "Dbody"}, {"pin", "cathode"}});   // body diode S->D
+            sourceEps.push_back(json{{"component", "Dbody"}, {"pin", "anode"}});
+        }
     }
+    json gateEps = json::array({json{{"component", "Q"}, {"pin", "gate"}}, json{{"port", "gate"}}});
+    if (gateDrainAtom) gateEps.push_back(json{{"component", "Cgd"}, {"pin", "2"}});
     json connections = json::array({
         json{{"name", "drain"},  {"endpoints", drainEps}},
-        json{{"name", "gate"},   {"endpoints", json::array({json{{"component", "Q"}, {"pin", "gate"}},
-                                                            json{{"port", "gate"}}})}},
+        json{{"name", "gate"},   {"endpoints", gateEps}},
         json{{"name", "source"}, {"endpoints", sourceEps}}});
 
     json leaf;
@@ -1226,11 +1380,14 @@ SasLoweringRequest request_from_json(const json& r) {
     if (!r.is_object()) fail(SasErrorReason::InvalidRequest, {}, "the lowering request is not an object");
     // standIn is optional; present, it is one of the names.
     if (r.contains("standIn")) {
-        if (r.at("standIn") != "DIODE_FORWARD_POINT")
-            fail(SasErrorReason::InvalidRequest, {"standIn"}, "the request's standIn is not DIODE_FORWARD_POINT");
+        SemiconductorStandIn si;
+        if (r.at("standIn") == "DIODE_FORWARD_POINT") si = SemiconductorStandIn::DIODE_FORWARD_POINT;
+        else if (r.at("standIn") == "MOSFET_PRINTED_VALUES") si = SemiconductorStandIn::MOSFET_PRINTED_VALUES;
+        else fail(SasErrorReason::InvalidRequest, {"standIn"},
+                  "the request's standIn is not DIODE_FORWARD_POINT or MOSFET_PRINTED_VALUES");
         json rest = r;
         rest.erase("standIn");
-        return request_from_json(rest).with_stand_in(SemiconductorStandIn::DIODE_FORWARD_POINT);
+        return request_from_json(rest).with_stand_in(si);
     }
     // junctionTemperature is optional (a DATASHEET lowering refuses its absence, sas_lower); present, it is a number.
     std::optional<double> tj;
@@ -1295,6 +1452,7 @@ SasLowering sas_lower(const json& peas, const PEAS::Fidelity& fidelity, const Sa
         bool applies = false;
         switch (*rq.standIn()) {
             case SemiconductorStandIn::DIODE_FORWARD_POINT: applies = semi.contains("diode"); break;
+            case SemiconductorStandIn::MOSFET_PRINTED_VALUES: applies = semi.contains("mosfet"); break;
         }
         if (!applies || fidelity.origin != PEAS::Fidelity::Origin::DATASHEET)
             fail(SasErrorReason::InvalidRequest, {"standIn"},
