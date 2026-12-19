@@ -123,6 +123,14 @@
                                     "description": "True when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the same package, or the integrated diode of a reverse-conducting IGBT. False when the datasheet shows no such diode. Absent = not stated.",
                                     "type": "boolean"
                                 },
+                                "isolatedPackage": {
+                                    "description": "True when the mounting tab or backside of the package is electrically isolated from the collector (for example ISOPLUS247, i4-PAK, TO-220FP / FullPak), as stated by the datasheet. False when the datasheet shows a non-isolated (collector-connected) tab. Absent = not stated. Never inferred from the part number or package name.",
+                                    "type": "boolean"
+                                },
+                                "isolationVoltage": {
+                                    "description": "Isolation test voltage between the isolated tab or backside and the terminals, RMS for 1 minute, in Volts, as stated by the datasheet. Meaningful together with isolatedPackage. Absent = not stated.",
+                                    "type": "number"
+                                },
                                 "subType": {
                                     "enum": [
                                         "nChannel"
@@ -235,6 +243,10 @@
                 "shortCircuitTime": {
                     "type": "number",
                     "description": "t_SC in seconds"
+                },
+                "collectorEmitterClampVoltage": {
+                    "type": "number",
+                    "description": "Collector-emitter voltage in Volts at which the built-in collector-gate Zener clamp of a clamped (ignition) IGBT limits the voltage, as stated by the datasheet. Absent = not stated (no clamp stated). Never inferred from the part number."
                 }
             },
             "required": [

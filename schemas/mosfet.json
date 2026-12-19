@@ -102,6 +102,12 @@
                                 "antiParallelDiode": {
                                     "not": {}
                                 },
+                                "isolatedPackage": {
+                                    "not": {}
+                                },
+                                "isolationVoltage": {
+                                    "not": {}
+                                },
                                 "subType": {
                                     "enum": [
                                         "nChannel",

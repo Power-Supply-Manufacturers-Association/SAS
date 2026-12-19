@@ -288,6 +288,8 @@ field** — the device type is the top-level field name.
 | `internalConnection` | string (enum) | No | How the die are wired inside the package, where the datasheet states it: for mosfet and igbt `independent`, `commonDrain`, `commonSource`, `halfBridge`; for diodes `independent`, `commonCathode`, `commonAnode`, `series` (BAV99-style), `bridge` (four diodes as a full-wave bridge rectifier, e.g. GBU4K; requires `dieConfiguration: "array"` and `electrical.numberOfElements: 4`); for bjt `independent`, `commonEmitter`, `commonBase`, `commonCollector` (the stated terminals bonded to one pin), `currentMirror` (bases tied and one transistor diode-connected: BCV61/62, BCM61/62). Never inferred from the package or part number |
 | `darlington` | boolean | No | **bjt only** (every other device file forbids it). `true` when the device is a Darlington pair presented as one transistor: one B/C/E terminal set, and h_FE, V_CE(sat) and V_BE are the pair's. `false` for a single transistor. Absent = not stated |
 | `antiParallelDiode` | boolean | No | **igbt only** (every other device file forbids it). `true` when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the package, or the integrated diode of a reverse-conducting IGBT. `false` when the datasheet shows no such diode. Absent = not stated. Never inferred from the part number |
+| `isolatedPackage` | boolean | No | **igbt only** (every other device file forbids it). `true` when the mounting tab or backside is electrically isolated from the collector (ISOPLUS247, i4-PAK, TO-220FP / FullPak), as stated by the datasheet. `false` when the datasheet shows a non-isolated tab. Absent = not stated. Never inferred from the part number or package name |
+| `isolationVoltage` | number | No | **igbt only** (every other device file forbids it). Isolation test voltage of the isolated tab or backside, V RMS for 1 min, as stated by the datasheet. Absent = not stated |
 
 Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `allOf`:
 
@@ -782,6 +784,7 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 | `inputCapacitance` | number | No | F | C_ies -- input capacitance |
 | `powerDissipation` | number | No | W | P_D max |
 | `shortCircuitTime` | number | No | s | t_SC -- short-circuit withstand time |
+| `collectorEmitterClampVoltage` | number | No | V | Voltage at which the built-in collector-gate Zener clamp of a clamped (ignition) IGBT limits V_CE, as stated by the datasheet. Absent = not stated |
 
 ### igbtModelParams
 

@@ -1955,3 +1955,59 @@ def test_anti_parallel_diode_rejected_on_other_devices(sas_validator, device, ex
 
 def test_anti_parallel_diode_rejected_on_bjt(sas_validator):
     assert_invalid(sas_validator, _bjt(antiParallelDiode=False))
+
+
+# ---------------------------------------------------------------------------
+# igbt part.isolatedPackage / part.isolationVoltage and electrical.collectorEmitterClampVoltage
+# (approved 2026-12-20): optional, igbt only
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("value", [True, False])
+def test_igbt_isolated_package_boolean(sas_validator, value):
+    assert_valid(sas_validator, _igbt(isolatedPackage=value))
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_igbt_isolated_package_non_boolean_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt(isolatedPackage=value))
+
+
+def test_igbt_isolation_voltage_number_with_flag(sas_validator):
+    assert_valid(sas_validator, _igbt(isolatedPackage=True, isolationVoltage=2500))
+
+
+@pytest.mark.parametrize("value", ["2500", True, None])
+def test_igbt_isolation_voltage_non_number_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt(isolatedPackage=True, isolationVoltage=value))
+
+
+@pytest.mark.parametrize("field, value", [("isolatedPackage", True), ("isolationVoltage", 2500)])
+@pytest.mark.parametrize("device, example", [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json"),
+    ("module", "03_module_ff2mr12w3m1h.json"), ("thyristor", "08_thyristor_scr_bt151_500r.json"),
+    ("optocoupler", "11_optocoupler_vo617a_3.json"), ("jfet", "12_jfet_jfe150.json")])
+def test_igbt_isolation_part_fields_rejected_on_other_devices(sas_validator, field, value, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    doc[device]["manufacturerInfo"]["datasheetInfo"]["part"][field] = value
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("field, value", [("isolatedPackage", True), ("isolationVoltage", 2500)])
+def test_igbt_isolation_part_fields_rejected_on_bjt(sas_validator, field, value):
+    assert_invalid(sas_validator, _bjt(**{field: value}))
+
+
+def _igbt_el(**el):
+    doc = _igbt()
+    doc["igbt"]["manufacturerInfo"]["datasheetInfo"]["electrical"].update(el)
+    return doc
+
+
+def test_igbt_clamp_voltage_number_and_optional(sas_validator):
+    assert_valid(sas_validator, _igbt_el(collectorEmitterClampVoltage=400))
+    assert_valid(sas_validator, _igbt())
+
+
+@pytest.mark.parametrize("value", ["400", True, None])
+def test_igbt_clamp_voltage_non_number_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt_el(collectorEmitterClampVoltage=value))
