@@ -29,7 +29,7 @@ optocoupler records
 ## Table of Contents
 
 - [Top-Level Structure (SAS.json)](#top-level-structure)
-- [Device Documents (mosfet.json, diode.json, igbt.json, bjt.json, thyristor.json, jfet.json, optocoupler.json, led.json, module.json)](#device-documents)
+- [Device Documents (mosfet.json, diode.json, igbt.json, bjt.json, thyristor.json, jfet.json, optocoupler.json, led.json, module.json, rfTransistor.json)](#device-documents)
   - [manufacturerInfo](#manufacturerinfo)
   - [distributorsInfo](#distributorsinfo)
   - [substitutesInfo](#substitutesinfo)
@@ -87,6 +87,16 @@ optocoupler records
   - [moduleSwitchingEnergy](#moduleswitchingenergy)
   - [moduleMechanical](#modulemechanical)
   - [moduleCurves](#modulecurves)
+- [RF Transistor Sections](#rf-transistor-sections)
+  - [rfElectrical](#rfelectrical)
+  - [rfCharacteristics](#rfcharacteristics)
+  - [rfPerformancePoint](#rfperformancepoint)
+  - [loadMismatchPoint](#loadmismatchpoint)
+  - [esdRating](#esdrating)
+  - [rfThermal](#rfthermal)
+  - [rfImpedance](#rfimpedance)
+  - [rfCurves](#rfcurves)
+  - [RF enums](#rf-enums)
 - [Inputs (inputs.json)](#inputs)
   - [designRequirements](#designrequirements)
 - [Outputs (outputs.json)](#outputs)
@@ -136,9 +146,9 @@ Structural rules:
 
 **Files**: `schemas/mosfet.json`, `schemas/diode.json`, `schemas/igbt.json`, `schemas/bjt.json`,
 `schemas/thyristor.json`, `schemas/jfet.json`, `schemas/optocoupler.json`, `schemas/led.json`,
-`schemas/module.json`
+`schemas/module.json`, `schemas/rfTransistor.json`
 
-All nine device files share the same outer shape (`led.json` has no top-level `spiceModel`; its
+All ten device files share the same outer shape (`led.json` has no top-level `spiceModel`; its
 `datasheetInfo` is described in [LED Sections](#led-sections)):
 
 | Field | Type | Required | Description |
@@ -1393,6 +1403,236 @@ All fields are curve slots, all optional, per switch position: one PEAS
 
 ---
 
+## RF Transistor Sections
+
+**File**: `schemas/rfTransistor.json` (`$defs`) — SAS-RFC 0004, approved by Alf 2026-12-21.
+
+Discrete RF power transistors sold for RF amplification: Si LDMOS / VDMOS and GaN (or GaAs) HEMT
+(NXP MRF/A2V/A3G/AFV, Ampleon BLF/BLC/BLP/BLL), single-ended, push-pull, Doherty or dual-path in one
+package. Their datasheets characterise them as **amplifiers** (band, output power, power gain, drain
+efficiency, load mismatch) and print no R_DS(on) and no gate charge, which is why they are not
+`mosfet.json` parts. **Integrated multi-stage RF power amplifier ICs are not this type** and are not
+stored as it.
+
+Units are SI (Hz, V, A, W, F, S, s, Ohm, K/W) with the family's documented exceptions: power gain,
+input return loss and overdrive in **dB**; adjacent-channel power ratio in **dBc**; temperatures in
+**degrees Celsius** (as everywhere in SAS); drain efficiency and duty cycle as **fractions** (79.6 % is
+stored 0.796). A dBm figure is converted to W; where W and dBm are both printed, the W figure is stored.
+
+`datasheetInfo` (closed): `part` and `rfCharacteristics` required, and **exactly one of `electrical` or
+`dies[]`**. A record needs the datasheet: a part known only from a maker's parametric page cannot be
+stored (Alf 2026-12-21). Further rules:
+
+- `part.dieConfiguration` `dual` / `array` requires `dies[]`, and `dies[]` requires one of those values
+  (the mosfet.json gate). Each die is `utils.json#/$defs/dieBase` + an optional per-die `subType`, a
+  required [rfElectrical](#rfelectrical) block and an optional per-die `thermal`.
+- `part.technology` is narrowed to `Si`, `GaN`, `GaAs`. `part.subType` is `ldmos` | `vdmos` | `hemt`
+  and is set **only where the datasheet prints the structure** ('LDMOS', 'Lateral MOSFET', 'HEMT'); a
+  sheet that says only "GaN" leaves `subType` absent and states `technology: GaN` (Alf 2026-12-21).
+  `ldmos`/`vdmos` require `technology: Si`; `hemt` requires `GaN` or `GaAs`.
+- `part.dieConfiguration` is `single` | `dual` | `array`; `part.internalConnection` is `independent` |
+  `commonSource`; `darlington`, `antiParallelDiode`, `isolatedPackage` and `isolationVoltage` are
+  forbidden (as in mosfet).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `part` | shared [part](#part), narrowed as above | **Yes** | Part number, technology, structure, die configuration |
+| `rfCharacteristics` | [rfCharacteristics](#rfcharacteristics) | **Yes** | Band, supply voltage, arrangement, rated output power |
+| `electrical` | [rfElectrical](#rfelectrical) | one of electrical / dies | DC ratings and characteristics of a single-die part |
+| `dies` | array of rfTransistorDie | one of electrical / dies | One entry per die of a dual / array package |
+| `rfPerformance` | array of [rfPerformancePoint](#rfperformancepoint) | No | Printed RF performance rows (production test, reference circuits, P1dB / P3dB) |
+| `loadMismatch` | array of [loadMismatchPoint](#loadmismatchpoint) | No | Load-mismatch ruggedness (VSWR) conditions |
+| `esdRatings` | array of [esdRating](#esdrating) | No | ESD classification per model |
+| `thermal` | shared [thermal](#thermal) | No | Steady R_th(j-c), junction and storage temperatures |
+| `rfThermal` | [rfThermal](#rfthermal) | No | The RF drive condition of R_th(j-c), pulsed Z_th(j-c), case operating range |
+| `mechanical` | shared [mechanical](#mechanical) | No | Case, dimensions, pinout |
+| `curves` | [rfCurves](#rfcurves) | No | Capacitance and RF transfer curves |
+| `sParameters` | array of PEAS sParameterReference | No | Touchstone references |
+| `provenance` | PEAS provenance | No (the TAS gate requires it on every part) | Data-source trail |
+
+**Not stored, deliberately:** MTTF curves (the sheet points to a calculator), reference-circuit bills of
+materials (they describe a board, not the part), and the derating factor in W/C (it is 1/R_th(j-c), a
+derived duplicate).
+
+### rfElectrical
+
+`rfTransistor.json#/$defs/electrical` — DC ratings and characteristics of one RF transistor (the whole
+part when single-die, or one die). Closed object. **Required**: `drainSourceBreakdownVoltage` **or**
+`drainSourceVoltageRating`. Values exactly as printed, signed where the datasheet signs them. Each
+`…Vds` / `…Vgs` / `…Id` test-condition field is `dependentRequired` on its value field. There is **no
+`onResistance` and no gate-charge slot**: V_DS(on) at a stated I_D is stored as `drainSourceOnVoltage`
+and is never divided into an R_DS(on).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `drainSourceVoltageRating` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Absolute-maximum drain-source voltage V_DSS, in V: maximum = positive limit, minimum = negative limit when printed ('-0.5, +133'). |
+| `gateSourceVoltageRating` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Absolute-maximum gate-source voltage V_GS, in V, signed: minimum = most negative limit, maximum = most positive limit ('-6.0, +10'; GaN HEMTs typically '-10, +2'). |
+| `operatingVoltageMax` | number | No | Maximum operating supply voltage V_DD from the maximum-ratings table, in V. (exclusiveMinimum 0) |
+| `powerDissipation` | number | No | Total device dissipation P_D at T_C = 25 C, in W. (exclusiveMinimum 0) |
+| `continuousDrainCurrent` | number | No | Maximum continuous drain current I_D, in A, only where the datasheet prints one (many RF sheets do not). (exclusiveMinimum 0) |
+| `drainSourceBreakdownVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Drain-source breakdown voltage V_(BR)DSS, in V (min / typ / max columns). |
+| `drainSourceBreakdownVoltageId` | number | No | I_D at which V_(BR)DSS is specified, in A. |
+| `gateLeakageCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Gate-source leakage current I_GSS, in A. |
+| `gateLeakageCurrentVgs` | number | No | V_GS at which I_GSS is specified, in V, signed. |
+| `drainLeakageCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Zero-gate-voltage drain leakage current I_DSS, in A. |
+| `drainLeakageCurrentVds` | number | No | V_DS at which I_DSS is specified, in V. |
+| `gateThresholdVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Gate threshold voltage V_GS(th), in V, signed as printed (negative for a depletion-mode GaN HEMT). |
+| `gateThresholdVoltageVds` | number | No | V_DS at which V_GS(th) is specified, in V. |
+| `gateThresholdVoltageId` | number | No | I_D at which V_GS(th) is specified, in A. |
+| `gateQuiescentVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Gate quiescent voltage V_GS(Q): the gate bias that sets the quiescent drain current, in V, signed. |
+| `gateQuiescentVoltageVds` | number | No | V_DS (V_DD) at which V_GS(Q) is specified, in V. |
+| `gateQuiescentVoltageId` | number | No | Quiescent drain current I_DQ at which V_GS(Q) is specified, in A. |
+| `drainSourceOnVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Drain-source on-voltage V_DS(on), in V. |
+| `drainSourceOnVoltageVgs` | number | No | V_GS at which V_DS(on) is specified, in V. |
+| `drainSourceOnVoltageId` | number | No | I_D at which V_DS(on) is specified, in A. |
+| `forwardTransconductance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Forward transconductance g_fs, in S. |
+| `forwardTransconductanceVds` | number | No | V_DS at which g_fs is specified, in V. |
+| `forwardTransconductanceId` | number | No | I_D at which g_fs is specified, in A. |
+| `inputCapacitance` | number | No | C_iss, in F (typical). (exclusiveMinimum 0) |
+| `outputCapacitance` | number | No | C_oss, in F (typical). (exclusiveMinimum 0) |
+| `reverseTransferCapacitance` | number | No | C_rss, in F (typical). (exclusiveMinimum 0) |
+| `capacitanceMeasurementVds` | number | No | V_DS of the capacitance measurement, in V. |
+| `capacitanceMeasurementFrequency` | number | No | Small-signal frequency of the capacitance measurement, in Hz ('@ 1 MHz' is 1e6). (exclusiveMinimum 0) |
+
+### rfCharacteristics
+
+Closed object; **`frequencyRange` required**. Filled from a parametric table alone.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `frequencyRange` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Frequency band the part is characterised for, in Hz: minimum = lower edge, maximum = upper edge. |
+| `supplyVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Drain supply voltage V_DD the part is characterised at, in V: nominal = the typical / headline supply ('50 V', 'Supply Voltage (Typ) 48'); minimum / maximum = a printed characterisation range ('Characterized from 30 to 50 V'). |
+| `arrangement` | [arrangement](#rf-enums) | No |  |
+| `ratedOutputPower` | array of object | No | The output-power class(es) the maker states for the part over frequencyRange, typical: the datasheet title ('100 W CW') or the parametric table ('Peak Power (Typ) 400 W', 'P1dB (Typ) 700 W', '79 W Avg.'). One entry per printed figure. A sheet printing dBm is converted (P = 10^(dBm/10) mW); where both W and dBm are printed, W is stored. (minItems 1) |
+
+`ratedOutputPower[]` items (closed): `power` (number, W, **required**, exclusiveMinimum 0), `kind`
+([powerKind](#rf-enums)), `compression` (`compression1dB` | `compression3dB` | `saturated`, only when the
+sheet states it).
+
+### rfPerformancePoint
+
+One printed RF performance row. **Required**: `frequency` plus at least one of `outputPower`,
+`powerGain`, `drainEfficiency`, `loadImpedance`. `dutyCycle` requires `pulseWidth`; `outputPowerKind`
+and `outputPowerDefinition` require `outputPower`; `inputPowerKind` requires `inputPower`.
+dimensionWithTolerance keeps the sheet's columns (minimum = Min., nominal = Typ., maximum = Max.).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `testCircuit` | string | No | The circuit the row was measured in, verbatim ('NXP 230 MHz Fixture, 50 ohm system', '13.56 MHz reference circuit'). |
+| `frequency` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Test frequency in Hz (nominal), or the band of a broadband row (minimum / maximum). |
+| `signal` | [signal](#rf-enums) | No |  |
+| `signalDescription` | string | No | The signal as printed, for a modulated or unusual signal ('2-carrier W-CDMA, 10 MHz carrier spacing, PAR 7.5 dB'). |
+| `pulseWidth` | number | No | RF pulse width, in s ('100 usec' is 100e-6). (exclusiveMinimum 0) |
+| `dutyCycle` | number | No | Pulse duty cycle as a fraction ('20% Duty Cycle' is 0.2). (exclusiveMinimum 0, maximum 1) |
+| `supplyVoltage` | number | No | V_DD of the row, in V. |
+| `quiescentDrainCurrent` | number | No | I_DQ of the row, in A (a multi-die part prints one per die in the row text: store the whole-amplifier figure only if printed as one). |
+| `caseTemperature` | number | No | Case temperature of the row, in degrees Celsius, when printed. |
+| `inputPower` | number | No | Input power P_in of the row, in W. (exclusiveMinimum 0) |
+| `inputPowerKind` | [powerKind](#rf-enums) | No |  |
+| `outputPower` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Output power P_out, in W. |
+| `outputPowerKind` | [powerKind](#rf-enums) | No |  |
+| `outputPowerDefinition` | string (enum: `atInputPower`, `compression1dB`, `compression3dB`, `saturated`) | No | What fixes the stated P_out: 'atInputPower' = the row's stated P_in; 'compression1dB' / 'compression3dB' = P1dB / P3dB; 'saturated' = P_sat. |
+| `powerGain` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Power gain G_ps, in dB (documented SI exception). |
+| `drainEfficiency` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Drain efficiency eta_D as a fraction (79.6 % is 0.796). |
+| `inputReturnLoss` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Input return loss IRL, in dB, positive magnitude (a printed '-15 dB' is stored 15, the PEAS rfBandBase convention). |
+| `adjacentChannelPowerRatio` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Adjacent-channel power ratio ACPR, in dBc, signed as printed (negative). |
+| `sourceImpedance` | [impedance](#rfimpedance) | No | Zsource at this frequency: the test-circuit impedance seen from gate to ground. |
+| `loadImpedance` | [impedance](#rfimpedance) | No | Zload at this frequency: the test-circuit impedance seen from drain to ground. |
+
+### loadMismatchPoint
+
+Load-mismatch (ruggedness) test condition. **Required**: `vswr` ("> 65:1" is stored as `minimum 65` +
+`excludeMinimum: true`).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `frequency` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Test frequency, in Hz. |
+| `signal` | [signal](#rf-enums) | No |  |
+| `signalDescription` | string | No |  |
+| `pulseWidth` | number | No | In s. (exclusiveMinimum 0) |
+| `dutyCycle` | number | No | Fraction. (exclusiveMinimum 0, maximum 1) |
+| `vswr` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Load VSWR of the test, dimensionless (>= 1). '> 65:1' is minimum 65 with excludeMinimum true. |
+| `allPhaseAngles` | boolean | No | True when the sheet says the VSWR was applied at all phase angles. |
+| `inputPower` | number | No | Input power of the test, in W. (exclusiveMinimum 0) |
+| `inputPowerKind` | [powerKind](#rf-enums) | No |  |
+| `overdrive` | number | No | Overdrive above the nominal drive, in dB, when printed ('3 dB Overdrive'). |
+| `supplyVoltage` | number | No | Test V_DD, in V. |
+| `quiescentDrainCurrent` | number | No | I_DQ, in A. |
+| `noDeviceDegradation` | boolean | No | True when the printed result is 'No Device Degradation'. |
+
+### esdRating
+
+**Required**: `model` and one of `class` / `voltage`.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string (enum: `humanBodyModel`, `chargedDeviceModel`, `machineModel`) | **Yes** |  |
+| `standard` | string | No | Test standard as printed ('JS-001-2017'). |
+| `class` | string | No | Classification as printed ('1B', 'C3'). |
+| `voltage` | number | No | Voltage the part passes, in V. (exclusiveMinimum 0) |
+
+### rfThermal
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `junctionCaseConditions` | condition object (see below) | No | Condition under which thermal.thermalResistanceJunctionCase was measured. |
+| `pulsedThermalImpedance` | array of object | No | Junction-to-case thermal impedance Z_th(j-c) under a printed pulsed condition. (minItems 1) |
+| `caseOperatingTemperature` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Case operating temperature range T_C from the maximum-ratings table, in degrees Celsius. |
+
+Condition fields (`rfTransistor.json#/$defs/thermalCondition`, shared by `junctionCaseConditions` and
+each `pulsedThermalImpedance` entry, which adds a required `value` in K/W):
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `caseTemperature` | number | No | Case temperature, in degrees Celsius. |
+| `outputPower` | number | No | Output power, in W. (exclusiveMinimum 0) |
+| `outputPowerKind` | [powerKind](#rf-enums) | No |  |
+| `supplyVoltage` | number | No | V_DD, in V. |
+| `quiescentDrainCurrent` | number | No | I_DQ, in A. |
+| `frequency` | number | No | In Hz. (exclusiveMinimum 0) |
+| `pulseWidth` | number | No | In s. (exclusiveMinimum 0) |
+| `dutyCycle` | number | No | Fraction. (exclusiveMinimum 0, maximum 1) |
+
+RF sheets measure R_th(j-c) under RF drive at a hot case (MRF101AN: 1.1 K/W at T_C 77 C, 150 W CW,
+40.68 MHz). That figure is not a T_C = 25 C DC figure, so (T_jmax - 25)/R_th(j-c) does not reproduce the
+printed P_D (136 W against 182 W on MRF101AN); consumers must not treat the two as one rating.
+
+### rfImpedance
+
+`rfTransistor.json#/$defs/impedance` — series-equivalent R + jX as printed in a Zsource / Zload table.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `resistance` | number | **Yes** | Real part R, in Ohm. |
+| `reactance` | number | **Yes** | Imaginary part X, in Ohm, signed as printed ('2.1 + j5.9' is 5.9; '12.9 - j5.3' is -5.3). |
+
+### rfCurves
+
+Closed object of PEAS `curveOrFamily`.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cissVsVds` | PEAS curveOrFamily | No | C_iss vs V_DS |
+| `cossVsVds` | PEAS curveOrFamily | No | C_oss vs V_DS |
+| `crssVsVds` | PEAS curveOrFamily | No | C_rss vs V_DS |
+| `outputPowerVsInputPower` | PEAS curveOrFamily | No | P_out [W] vs P_in [W] |
+| `powerGainVsOutputPower` | PEAS curveOrFamily | No | G_ps [dB] vs P_out [W] |
+| `drainEfficiencyVsOutputPower` | PEAS curveOrFamily | No | eta_D [fraction] vs P_out [W] |
+| `thermalImpedance` | PEAS curveOrFamily | No | Z_th(j-c) vs pulse width |
+
+### RF enums
+
+| Enum | Values |
+|------|--------|
+| `subType` | `ldmos` (laterally diffused Si MOSFET), `vdmos` (vertical Si RF MOSFET), `hemt` (GaN-on-SiC, GaN-on-Si, GaAs pHEMT) — set only where the sheet prints it |
+| `arrangement` | `singleEnded`, `pushPull`, `doherty`, `dualPath` — as the datasheet states it, never inferred from the part number or terminal count |
+| `signal` | `continuousWave`, `pulsed` (pulseWidth / dutyCycle state the pulse), `modulated` (named verbatim in signalDescription) |
+| `powerKind` | `continuousWave` ('W CW'), `peak` ('W Peak', 'W PEP'), `average` ('W Avg.') |
+
+See `examples/21_rftransistor_mrf101an.json` (NXP MRF101AN, Technical Data Rev. 1, 05/2019).
+
+---
+
 ## Inputs
 
 **File**: `schemas/inputs.json`
@@ -1419,7 +1659,7 @@ Common fields (semiconductor layer + PEAS base):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `deviceType` | string (enum) | **Yes** | `"mosfet"`, `"diode"`, `"igbt"`, `"bjt"`, `"thyristor"`, `"jfet"`, `"optocoupler"`, `"led"`, `"module"` — selects the per-type branch below |
+| `deviceType` | string (enum) | **Yes** | `"mosfet"`, `"diode"`, `"igbt"`, `"bjt"`, `"thyristor"`, `"jfet"`, `"optocoupler"`, `"led"`, `"module"`, `"rfTransistor"` — selects the per-type branch below |
 | `maximumJunctionTemperature` | number | No | Maximum allowed junction temperature, in Celsius |
 | `maximumPowerDissipation` | number (>= 0) | No | Maximum allowed continuous power dissipation, in W |
 | `role` | string (enum) | No | Semiconductor role in the converter: `mainSwitch`, `synchronousRectifier`, `freewheelingDiode`, `clampDiode`, `bootstrapDiode`, `lineRectifier`, `bridgeRectifier`, `bodyDiode`, `inrushLimiter`, `esdProtection`, `tvs`, `zenerReference`, `smallSignal`, `acSwitch`, `overvoltageProtection`, `isolatedFeedback` |
@@ -1448,6 +1688,7 @@ Per-`deviceType` optional fields (`oneOf`, discriminated by `deviceType`; every 
 | `optocoupler` | `outputType` (enum, anchor `optocoupler.json#/$defs/subType`), `minimumIsolationVoltage` (V RMS, V_ISO), `minimumCurrentTransferRatio` (fraction), `ratedCollectorEmitterVoltage` (V), `numberOfChannels` (integer >= 1) |
 | `led` | `emission` (enum, anchor `led.json#/$defs/emission`), `peakWavelength` (window in m, dimensionWithTolerance), `ratedForwardCurrent` (A, minimum I_F rating), `maximumForwardVoltage` (V), `numberOfEmitters` (integer >= 1) |
 | `module` | `moduleTopology` (enum, `$ref`s the part-side anchor `module.json#/$defs/topology` — named `moduleTopology` because the PEAS base already carries a converter-level `topology`), `allowedSwitchTechnologies` (array, anchor `module.json#/$defs/switchTechnology`), `ratedBlockingVoltage` (V, per switch), `ratedContinuousCurrent` (A, per switch), `maximumSwitchingLossPerCycle` (J, per switch), `minimumIsolationVoltage` (V), `requireIntegratedNtc` (boolean) |
+| `rfTransistor` | `allowedStructures` (array, anchor `rfTransistor.json#/$defs/subType`), `frequencyRange` (band the part must cover, Hz, dimensionWithTolerance: minimum = lower edge, maximum = upper edge; matched against `rfCharacteristics.frequencyRange`), `supplyVoltage` (V_DD, V), `minimumOutputPower` (W), `outputPowerKind` (anchor `rfTransistor.json#/$defs/powerKind`; requires `minimumOutputPower`) |
 
 **MOSFET design values.** `onResistance` and `gateThresholdVoltage` are not selection limits: they are
 the R_DS(on) and V_GS(th) a MOSFET that is not selected yet is designed and simulated with (the same
@@ -1608,9 +1849,9 @@ canonical definition lives in `PEAS/schemas/utils.json#/$defs/provenance` (mirro
 ### The device discriminator (no enum)
 
 The device type of the component data is **not** an enum field — it is the name of the
-top-level field: `mosfet`, `diode`, `igbt`, `bjt`, `thyristor`, `jfet`, `optocoupler`, `led`, or
-`module`. The only `deviceType` enum in SAS is in `inputs.designRequirements` (the same nine
-values), where it states the *required* device type.
+top-level field: `mosfet`, `diode`, `igbt`, `bjt`, `thyristor`, `jfet`, `optocoupler`, `led`,
+`module`, or `rfTransistor`. The only `deviceType` enum in SAS is in `inputs.designRequirements` (the
+same ten values), where it states the *required* device type.
 
 ### technology
 
@@ -1695,6 +1936,7 @@ Optional per-device subtype. Each device file narrows the shared `part.subType` 
 | `"photoThyristor"` | optocoupler | Photo-SCR / photo-triac output, incl. zero-cross triac drivers |
 | `"photovoltaic"` | optocoupler | Photovoltaic output (floating gate voltage) |
 | `"linear"` | optocoupler | Photodiode-output analog coupler (HCNR201, IL300) |
+| `"ldmos"` / `"vdmos"` / `"hemt"` | rfTransistor | RF device structure, only where the sheet prints it (see [RF enums](#rf-enums)) |
 | [moduleTopology](#moduletopology) values | module | Mirrors `electrical.topology`; prefer omitting `subType` |
 
 When `subType` is omitted on a diode, the rectifier-family required set applies (see

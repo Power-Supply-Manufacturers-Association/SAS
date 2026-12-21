@@ -45,6 +45,7 @@ SAS_SCHEMA_FILES = [
     "optocoupler.json",
     "led.json",
     "module.json",
+    "rfTransistor.json",
     "inputs/designRequirements.json",
 ]
 
@@ -1110,6 +1111,7 @@ NEW_KIND_EXAMPLES = {
     "10_thyristor_protector_tisp4350h3bj.json": "thyristor",
     "11_optocoupler_vo617a_3.json": "optocoupler",
     "12_jfet_jfe150.json": "jfet",
+    "21_rftransistor_mrf101an.json": "rfTransistor",
 }
 
 
@@ -1141,7 +1143,7 @@ def test_new_kind_example_validates(sas_validator, name, kind):
     assert_valid(sas_validator, doc)
 
 
-@pytest.mark.parametrize("kind", ["thyristor", "jfet", "optocoupler"])
+@pytest.mark.parametrize("kind", ["thyristor", "jfet", "optocoupler", "rfTransistor"])
 def test_new_kind_seed_valid(sas_validator, kind):
     assert_valid(sas_validator, {kind: {}})
 
@@ -2011,3 +2013,185 @@ def test_igbt_clamp_voltage_number_and_optional(sas_validator):
 @pytest.mark.parametrize("value", ["400", True, None])
 def test_igbt_clamp_voltage_non_number_rejected(sas_validator, value):
     assert_invalid(sas_validator, _igbt_el(collectorEmitterClampVoltage=value))
+
+
+# ---------------------------------------------------------------------------
+# RF power transistor kind (SAS-RFC 0004, approved by Alf 2026-12-21)
+# ---------------------------------------------------------------------------
+
+RF_EXAMPLE = "21_rftransistor_mrf101an.json"
+
+
+def _rf():
+    return _ex(RF_EXAMPLE)
+
+
+def _rf_dual():
+    """Synthetic STRUCTURE fixture (not a catalogue part): the MRF101AN DC block stated twice, as
+    the carrier and peaking die of a Doherty package."""
+    doc = _rf()
+    di = _di(doc)
+    di["part"]["dieConfiguration"] = "dual"
+    el = di.pop("electrical")
+    di["dies"] = [{"name": n, "electrical": copy.deepcopy(el)} for n in ("Carrier", "Peaking")]
+    return doc
+
+
+def test_rf_requires_rf_characteristics(sas_validator):
+    doc = _rf()
+    _di(doc).pop("rfCharacteristics")
+    assert_invalid_deep(sas_validator, doc, contains="'rfCharacteristics' is a required property")
+
+
+def test_rf_requires_frequency_range(sas_validator):
+    doc = _rf()
+    _di(doc)["rfCharacteristics"].pop("frequencyRange")
+    assert_invalid_deep(sas_validator, doc, contains="'frequencyRange' is a required property")
+
+
+def test_rf_ldmos_must_be_silicon(sas_validator):
+    doc = _rf()
+    _di(doc)["part"]["technology"] = "GaN"
+    assert_invalid_deep(sas_validator, doc, contains="'Si' was expected")
+
+
+def test_rf_hemt_must_be_gan_or_gaas(sas_validator):
+    doc = _rf()
+    _di(doc)["part"]["subType"] = "hemt"
+    assert_invalid_deep(sas_validator, doc, contains="is not one of ['GaN', 'GaAs']")
+
+
+def test_rf_gan_without_subtype_valid(sas_validator):
+    # A sheet that says only "GaN" states the technology and leaves subType absent (Alf 2026-12-21).
+    doc = _rf()
+    _di(doc)["part"]["technology"] = "GaN"
+    _di(doc)["part"].pop("subType")
+    assert_valid(sas_validator, doc)
+
+
+def test_rf_technology_narrowed(sas_validator):
+    doc = _rf()
+    _di(doc)["part"]["technology"] = "SiC"
+    _di(doc)["part"].pop("subType")
+    assert_invalid_deep(sas_validator, doc, contains="is not one of ['Si', 'GaN', 'GaAs']")
+
+
+def test_rf_dual_without_dies_rejected(sas_validator):
+    doc = _rf()
+    _di(doc)["part"]["dieConfiguration"] = "dual"
+    assert_invalid_deep(sas_validator, doc, contains="'dies' is a required property")
+
+
+def test_rf_dual_with_dies_valid(sas_validator):
+    assert_valid(sas_validator, _rf_dual())
+
+
+def test_rf_dies_beside_electrical_rejected(sas_validator):
+    doc = _rf_dual()
+    _di(doc)["electrical"] = copy.deepcopy(_di(doc)["dies"][0]["electrical"])
+    assert_invalid_deep(sas_validator, doc, contains="should not be valid under")
+
+
+def test_rf_dies_need_a_multi_die_package(sas_validator):
+    doc = _rf_dual()
+    _di(doc)["part"].pop("dieConfiguration")
+    assert_invalid_deep(sas_validator, doc, contains="'dieConfiguration' is a required property")
+
+
+def test_rf_page_only_record_rejected(sas_validator):
+    # A datasheet is required: part + rfCharacteristics from a product page alone is not a record
+    # (Alf 2026-12-21).
+    doc = _rf()
+    _di(doc).pop("electrical")
+    assert_invalid_deep(sas_validator, doc, contains="'electrical' is a required property")
+
+
+def test_rf_has_no_on_resistance_slot(sas_validator):
+    doc = _rf()
+    _di(doc)["electrical"]["onResistance"] = 0.45
+    assert_invalid_deep(sas_validator, doc, contains="Additional properties are not allowed")
+
+
+def test_rf_has_no_gate_charge_slot(sas_validator):
+    doc = _rf()
+    _di(doc)["electrical"]["totalGateCharge"] = 1e-9
+    assert_invalid_deep(sas_validator, doc, contains="Additional properties are not allowed")
+
+
+def test_rf_electrical_needs_a_drain_voltage_rating(sas_validator):
+    doc = _rf()
+    el = _di(doc)["electrical"]
+    for k in ("drainSourceBreakdownVoltage", "drainSourceBreakdownVoltageId", "drainSourceVoltageRating"):
+        del el[k]
+    assert_invalid_deep(sas_validator, doc, contains="'drainSourceVoltageRating' is a required property")
+
+
+def test_rf_test_condition_needs_its_value(sas_validator):
+    doc = _rf()
+    _di(doc)["electrical"].pop("gateQuiescentVoltage")
+    assert_invalid_deep(sas_validator, doc, contains="'gateQuiescentVoltage' is a dependency")
+
+
+def test_rf_duty_cycle_needs_pulse_width(sas_validator):
+    doc = _rf()
+    _di(doc)["rfPerformance"][0].pop("pulseWidth")
+    assert_invalid_deep(sas_validator, doc, contains="'pulseWidth' is a dependency of 'dutyCycle'")
+
+
+def test_rf_performance_row_needs_a_result(sas_validator):
+    doc = _rf()
+    _di(doc)["rfPerformance"].append({"frequency": {"nominal": 1e8}, "supplyVoltage": 50})
+    assert_invalid_deep(sas_validator, doc, contains="'outputPower' is a required property")
+
+
+def test_rf_efficiency_is_a_dimension(sas_validator):
+    doc = _rf()
+    _di(doc)["rfPerformance"][0]["drainEfficiency"] = 0.767
+    assert_invalid_deep(sas_validator, doc, contains="is not of type 'object'")
+
+
+def test_rf_load_mismatch_requires_vswr(sas_validator):
+    doc = _rf()
+    _di(doc)["loadMismatch"][0].pop("vswr")
+    assert_invalid_deep(sas_validator, doc, contains="'vswr' is a required property")
+
+
+def test_rf_arrangement_closed(sas_validator):
+    doc = _rf()
+    _di(doc)["rfCharacteristics"]["arrangement"] = "balanced"
+    assert_invalid_deep(sas_validator, doc, contains="is not one of")
+
+
+def test_rf_beside_mosfet_rejected(sas_validator):
+    doc = {"rfTransistor": _rf()["rfTransistor"], "mosfet": {}}
+    assert_invalid(sas_validator, doc, contains="is valid under each of")
+
+
+def _rf_with_requirements(mosfet_doc, dr):
+    doc = {"inputs": copy.deepcopy(mosfet_doc["inputs"]), "rfTransistor": _rf()["rfTransistor"],
+           "outputs": copy.deepcopy(mosfet_doc["outputs"])}
+    doc["inputs"]["designRequirements"] = dr
+    return doc
+
+
+def test_rf_design_requirements_branch(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _rf_with_requirements(mosfet_doc, {
+        "deviceType": "rfTransistor", "allowedStructures": ["ldmos"],
+        "frequencyRange": {"minimum": 88e6, "maximum": 108e6}, "supplyVoltage": 50,
+        "minimumOutputPower": 100, "outputPowerKind": "continuousWave"}))
+    assert_valid(sas_validator, _rf_with_requirements(mosfet_doc, {"deviceType": "rfTransistor"}))
+
+
+def test_rf_design_requirements_power_kind_needs_power(sas_validator, mosfet_doc):
+    doc = _rf_with_requirements(mosfet_doc, {"deviceType": "rfTransistor", "outputPowerKind": "peak"})
+    assert_invalid_deep(sas_validator, doc, contains="'minimumOutputPower' is a dependency")
+
+
+def test_rf_design_requirements_structure_anchor(sas_validator, mosfet_doc):
+    doc = _rf_with_requirements(mosfet_doc, {"deviceType": "rfTransistor", "allowedStructures": ["nChannel"]})
+    assert_invalid_deep(sas_validator, doc, contains="is not one of ['ldmos', 'vdmos', 'hemt']")
+
+
+def test_rf_design_requirements_fields_are_rf_only(sas_validator, mosfet_doc):
+    doc = _rf_with_requirements(mosfet_doc, {"deviceType": "jfet", "minimumOutputPower": 100})
+    assert_invalid(sas_validator, doc)

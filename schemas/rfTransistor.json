@@ -1,0 +1,1028 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://psma.com/sas/rfTransistor.json",
+    "title": "rfTransistor",
+    "description": "RF power transistor component data: discrete Si LDMOS / VDMOS and GaN (or GaAs) HEMT power transistors sold for RF amplification (HF to microwave; ISM, broadcast, cellular, radar, avionics), single-ended, push-pull, Doherty or dual-path in one package. They are characterised as amplifiers (frequency band, output power, power gain, drain efficiency, load mismatch) and print no R_DS(on) and no gate charge, which is why they are not SAS mosfets. Integrated multi-stage RF power amplifier ICs are NOT this type. The presence of the 'rfTransistor' field at the top level of an SAS document discriminates the device type. Units are SI (Hz, V, A, W, F, S, s, Ohm, K/W) with the family's documented exceptions: power gain, return loss and overdrive in dB, adjacent-channel power ratio in dBc, temperatures in degrees Celsius (as everywhere in SAS), efficiency and duty cycle as fractions (79.6 % is stored 0.796).",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "manufacturerInfo": {
+            "title": "rfTransistorManufacturerInfo",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/name"
+                },
+                "reference": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/reference"
+                },
+                "status": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/status"
+                },
+                "description": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/description"
+                },
+                "orderCode": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderCode"
+                },
+                "orderableCodes": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderableCodes"
+                },
+                "datasheetUrl": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/datasheetUrl"
+                },
+                "spiceModel": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/spiceModel"
+                },
+                "family": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/family"
+                },
+                "datasheetInfo": {
+                    "$ref": "#/$defs/datasheetInfo"
+                }
+            },
+            "required": [
+                "name",
+                "datasheetInfo"
+            ]
+        },
+        "distributorsInfo": {
+            "description": "Where to buy this component",
+            "type": "array",
+            "items": {
+                "$ref": "https://psma.com/peas/utils.json#/$defs/distributorInfo"
+            }
+        },
+        "substitutesInfo": {
+            "description": "Replacement parts for this one, as the manufacturer names them (same meaning as in mosfet.json).",
+            "type": "array",
+            "items": {
+                "$ref": "https://psma.com/peas/utils.json#/$defs/substituteInfo"
+            }
+        },
+        "spiceModel": {
+            "description": "Device-body SPICE .model card for a simulation-sourced part (no datasheet). Faithful home that does not require manufacturerInfo.",
+            "$ref": "./utils.json#/$defs/spiceModel"
+        }
+    },
+    "anyOf": [
+        {
+            "required": [
+                "manufacturerInfo"
+            ]
+        },
+        {
+            "required": [
+                "spiceModel"
+            ]
+        },
+        {
+            "maxProperties": 0
+        }
+    ],
+    "$defs": {
+        "subType": {
+            "title": "rfTransistorSubType",
+            "description": "Device structure, set ONLY where the datasheet prints it ('LDMOS', 'Lateral MOSFET', 'HEMT'); a sheet that says only 'GaN' leaves subType absent and states technology: GaN (Alf 2026-12-21). 'ldmos' = laterally diffused Si MOSFET (NXP MRF/A2V/AFV, Ampleon BLF/BLC/BLP/BLL LDMOS); 'vdmos' = vertical Si RF MOSFET (older MRF1xx); 'hemt' = high-electron-mobility transistor (GaN-on-SiC, GaN-on-Si, GaAs pHEMT). Requirement-side enums $ref this anchor.",
+            "type": "string",
+            "enum": [
+                "ldmos",
+                "vdmos",
+                "hemt"
+            ]
+        },
+        "arrangement": {
+            "title": "rfTransistorArrangement",
+            "description": "How the die of the package are meant to be used, as the datasheet states it. 'singleEnded' = one amplifying path; 'pushPull' = two die driven in antiphase (balanced); 'doherty' = carrier and peaking die (symmetrical or asymmetrical) for a Doherty amplifier; 'dualPath' = two independent amplifying paths in one package. Never inferred from the part number or the terminal count.",
+            "type": "string",
+            "enum": [
+                "singleEnded",
+                "pushPull",
+                "doherty",
+                "dualPath"
+            ]
+        },
+        "signal": {
+            "title": "rfTestSignal",
+            "description": "Kind of test signal. 'continuousWave' = unmodulated CW; 'pulsed' = pulsed RF (pulseWidth / dutyCycle state the pulse); 'modulated' = a modulated signal (W-CDMA, LTE, DVB-T, two-tone ...) named verbatim in signalDescription.",
+            "type": "string",
+            "enum": [
+                "continuousWave",
+                "pulsed",
+                "modulated"
+            ]
+        },
+        "powerKind": {
+            "title": "rfPowerKind",
+            "description": "How an RF power figure is stated: 'continuousWave' (printed 'W CW'), 'peak' (printed 'W Peak', 'W PEP', peak envelope), 'average' (printed 'W Avg.').",
+            "type": "string",
+            "enum": [
+                "continuousWave",
+                "peak",
+                "average"
+            ]
+        },
+        "impedance": {
+            "title": "rfSeriesImpedance",
+            "description": "Series-equivalent impedance R + jX, in Ohm, as printed in the datasheet's Zsource / Zload table.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "resistance": {
+                    "description": "Real part R, in Ohm.",
+                    "type": "number"
+                },
+                "reactance": {
+                    "description": "Imaginary part X, in Ohm, signed as printed ('2.1 + j5.9' is 5.9; '12.9 - j5.3' is -5.3).",
+                    "type": "number"
+                }
+            },
+            "required": [
+                "resistance",
+                "reactance"
+            ]
+        },
+        "datasheetInfo": {
+            "title": "rfTransistorDatasheetInfo",
+            "description": "All information extracted from an RF power transistor datasheet. A record needs the datasheet: the DC electrical block (or one per die) is required, so a part known only from a maker's parametric page cannot be stored (Alf 2026-12-21).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "part": {
+                    "allOf": [
+                        {
+                            "$ref": "./utils.json#/$defs/part"
+                        },
+                        {
+                            "$comment": "Device-specific narrowing of the shared part def.",
+                            "properties": {
+                                "darlington": {
+                                    "not": {}
+                                },
+                                "antiParallelDiode": {
+                                    "not": {}
+                                },
+                                "isolatedPackage": {
+                                    "not": {}
+                                },
+                                "isolationVoltage": {
+                                    "not": {}
+                                },
+                                "technology": {
+                                    "enum": [
+                                        "Si",
+                                        "GaN",
+                                        "GaAs"
+                                    ]
+                                },
+                                "subType": {
+                                    "$ref": "#/$defs/subType"
+                                },
+                                "dieConfiguration": {
+                                    "enum": [
+                                        "single",
+                                        "dual",
+                                        "array"
+                                    ],
+                                    "description": "'dual' = two transistor die in one package (push-pull, Doherty carrier + peaking, dual-path); 'array' = three or more. Described per die."
+                                },
+                                "internalConnection": {
+                                    "enum": [
+                                        "independent",
+                                        "commonSource"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                "electrical": {
+                    "$ref": "#/$defs/electrical"
+                },
+                "dies": {
+                    "description": "One entry per transistor die of a multi-die package, INSTEAD OF the package-level electrical block (the mosfet.json rule): a Doherty carrier and peaking die print different V_GS(th) and capacitances, and one die's figures must never be written as the part's.",
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                        "$ref": "#/$defs/die"
+                    }
+                },
+                "rfCharacteristics": {
+                    "$ref": "#/$defs/rfCharacteristics"
+                },
+                "rfPerformance": {
+                    "description": "One entry per printed performance row: one frequency (or band) in one test circuit at one bias. Package-level: for a multi-die part the row describes the whole amplifier the datasheet measured.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/rfPerformancePoint"
+                    }
+                },
+                "loadMismatch": {
+                    "description": "Load mismatch / ruggedness test rows as printed.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/loadMismatchPoint"
+                    }
+                },
+                "esdRatings": {
+                    "description": "ESD protection classification rows as printed.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/esdRating"
+                    }
+                },
+                "thermal": {
+                    "$ref": "./utils.json#/$defs/thermal"
+                },
+                "rfThermal": {
+                    "$ref": "#/$defs/rfThermal"
+                },
+                "mechanical": {
+                    "$ref": "./utils.json#/$defs/mechanical"
+                },
+                "curves": {
+                    "$ref": "#/$defs/curves"
+                },
+                "sParameters": {
+                    "description": "Pointers to S-parameter files the maker publishes for this part (PEAS policy: referenced, never hosted, never synthesised).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "https://psma.com/peas/utils.json#/$defs/sParameterReference"
+                    }
+                },
+                "provenance": {
+                    "description": "Data-provenance trail (see provenance).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/provenance"
+                }
+            },
+            "required": [
+                "part",
+                "rfCharacteristics"
+            ],
+            "oneOf": [
+                {
+                    "required": [
+                        "electrical"
+                    ],
+                    "not": {
+                        "required": [
+                            "dies"
+                        ]
+                    }
+                },
+                {
+                    "required": [
+                        "dies"
+                    ],
+                    "not": {
+                        "required": [
+                            "electrical"
+                        ]
+                    }
+                }
+            ],
+            "allOf": [
+                {
+                    "$comment": "A package that declares two or more die must describe them per die (the mosfet.json gate).",
+                    "if": {
+                        "required": [
+                            "part"
+                        ],
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "dieConfiguration"
+                                ],
+                                "properties": {
+                                    "dieConfiguration": {
+                                        "enum": [
+                                            "dual",
+                                            "array"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "dies"
+                        ]
+                    }
+                },
+                {
+                    "$comment": "A per-die description needs a package that says it holds several die.",
+                    "if": {
+                        "required": [
+                            "dies"
+                        ]
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "dieConfiguration"
+                                ],
+                                "properties": {
+                                    "dieConfiguration": {
+                                        "enum": [
+                                            "dual",
+                                            "array"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "$comment": "Structure and semiconductor must agree: LDMOS and VDMOS are silicon; a HEMT is GaN or GaAs.",
+                    "if": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "subType"
+                                ],
+                                "properties": {
+                                    "subType": {
+                                        "enum": [
+                                            "ldmos",
+                                            "vdmos"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "properties": {
+                                    "technology": {
+                                        "const": "Si"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "subType"
+                                ],
+                                "properties": {
+                                    "subType": {
+                                        "const": "hemt"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "properties": {
+                                    "technology": {
+                                        "enum": [
+                                            "GaN",
+                                            "GaAs"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "electrical": {
+            "title": "rfTransistorElectrical",
+            "description": "DC ratings and characteristics of one RF transistor (the whole part when single-die, or one die). Values exactly as printed; signed where the datasheet signs them. No on-resistance or gate-charge slot exists, on purpose: RF datasheets do not print them, and V_DS(on) at a stated I_D is stored as drainSourceOnVoltage, never divided into an R_DS(on).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "drainSourceVoltageRating": {
+                    "description": "Absolute-maximum drain-source voltage V_DSS, in V: maximum = positive limit, minimum = negative limit when printed ('-0.5, +133').",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "gateSourceVoltageRating": {
+                    "description": "Absolute-maximum gate-source voltage V_GS, in V, signed: minimum = most negative limit, maximum = most positive limit ('-6.0, +10'; GaN HEMTs typically '-10, +2').",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "operatingVoltageMax": {
+                    "description": "Maximum operating supply voltage V_DD from the maximum-ratings table, in V.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "powerDissipation": {
+                    "description": "Total device dissipation P_D at T_C = 25 C, in W.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "continuousDrainCurrent": {
+                    "description": "Maximum continuous drain current I_D, in A, only where the datasheet prints one (many RF sheets do not).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "drainSourceBreakdownVoltage": {
+                    "description": "Drain-source breakdown voltage V_(BR)DSS, in V (min / typ / max columns).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "drainSourceBreakdownVoltageId": {
+                    "description": "I_D at which V_(BR)DSS is specified, in A.",
+                    "type": "number"
+                },
+                "gateLeakageCurrent": {
+                    "description": "Gate-source leakage current I_GSS, in A.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "gateLeakageCurrentVgs": {
+                    "description": "V_GS at which I_GSS is specified, in V, signed.",
+                    "type": "number"
+                },
+                "drainLeakageCurrent": {
+                    "description": "Zero-gate-voltage drain leakage current I_DSS, in A.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "drainLeakageCurrentVds": {
+                    "description": "V_DS at which I_DSS is specified, in V.",
+                    "type": "number"
+                },
+                "gateThresholdVoltage": {
+                    "description": "Gate threshold voltage V_GS(th), in V, signed as printed (negative for a depletion-mode GaN HEMT).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "gateThresholdVoltageVds": {
+                    "description": "V_DS at which V_GS(th) is specified, in V.",
+                    "type": "number"
+                },
+                "gateThresholdVoltageId": {
+                    "description": "I_D at which V_GS(th) is specified, in A.",
+                    "type": "number"
+                },
+                "gateQuiescentVoltage": {
+                    "description": "Gate quiescent voltage V_GS(Q): the gate bias that sets the quiescent drain current, in V, signed.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "gateQuiescentVoltageVds": {
+                    "description": "V_DS (V_DD) at which V_GS(Q) is specified, in V.",
+                    "type": "number"
+                },
+                "gateQuiescentVoltageId": {
+                    "description": "Quiescent drain current I_DQ at which V_GS(Q) is specified, in A.",
+                    "type": "number"
+                },
+                "drainSourceOnVoltage": {
+                    "description": "Drain-source on-voltage V_DS(on), in V.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "drainSourceOnVoltageVgs": {
+                    "description": "V_GS at which V_DS(on) is specified, in V.",
+                    "type": "number"
+                },
+                "drainSourceOnVoltageId": {
+                    "description": "I_D at which V_DS(on) is specified, in A.",
+                    "type": "number"
+                },
+                "forwardTransconductance": {
+                    "description": "Forward transconductance g_fs, in S.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "forwardTransconductanceVds": {
+                    "description": "V_DS at which g_fs is specified, in V.",
+                    "type": "number"
+                },
+                "forwardTransconductanceId": {
+                    "description": "I_D at which g_fs is specified, in A.",
+                    "type": "number"
+                },
+                "inputCapacitance": {
+                    "description": "C_iss, in F (typical).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "outputCapacitance": {
+                    "description": "C_oss, in F (typical).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "reverseTransferCapacitance": {
+                    "description": "C_rss, in F (typical).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "capacitanceMeasurementVds": {
+                    "description": "V_DS of the capacitance measurement, in V.",
+                    "type": "number"
+                },
+                "capacitanceMeasurementFrequency": {
+                    "description": "Small-signal frequency of the capacitance measurement, in Hz ('@ 1 MHz' is 1e6).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                }
+            },
+            "dependentRequired": {
+                "drainSourceBreakdownVoltageId": [
+                    "drainSourceBreakdownVoltage"
+                ],
+                "gateLeakageCurrentVgs": [
+                    "gateLeakageCurrent"
+                ],
+                "drainLeakageCurrentVds": [
+                    "drainLeakageCurrent"
+                ],
+                "gateThresholdVoltageVds": [
+                    "gateThresholdVoltage"
+                ],
+                "gateThresholdVoltageId": [
+                    "gateThresholdVoltage"
+                ],
+                "gateQuiescentVoltageVds": [
+                    "gateQuiescentVoltage"
+                ],
+                "gateQuiescentVoltageId": [
+                    "gateQuiescentVoltage"
+                ],
+                "drainSourceOnVoltageVgs": [
+                    "drainSourceOnVoltage"
+                ],
+                "drainSourceOnVoltageId": [
+                    "drainSourceOnVoltage"
+                ],
+                "forwardTransconductanceVds": [
+                    "forwardTransconductance"
+                ],
+                "forwardTransconductanceId": [
+                    "forwardTransconductance"
+                ]
+            },
+            "anyOf": [
+                {
+                    "required": [
+                        "drainSourceBreakdownVoltage"
+                    ]
+                },
+                {
+                    "required": [
+                        "drainSourceVoltageRating"
+                    ]
+                }
+            ]
+        },
+        "die": {
+            "title": "rfTransistorDie",
+            "description": "One transistor die of a multi-die RF package (push-pull half, Doherty carrier or peaking, one path of a dual-path part), with the full electrical block stated once per die. The datasheet's own label goes in name ('Carrier', 'Peaking', 'Side A') and its functional name in role.",
+            "unevaluatedProperties": false,
+            "allOf": [
+                {
+                    "$ref": "./utils.json#/$defs/dieBase"
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "electrical"
+                    ],
+                    "properties": {
+                        "subType": {
+                            "description": "Structure OF THIS DIE where the die of one package differ.",
+                            "$ref": "#/$defs/subType"
+                        },
+                        "electrical": {
+                            "$ref": "#/$defs/electrical"
+                        },
+                        "thermal": {
+                            "description": "Per-die thermal figures where printed; the package figure stays in datasheetInfo.thermal.",
+                            "$ref": "./utils.json#/$defs/thermal"
+                        }
+                    }
+                }
+            ]
+        },
+        "rfCharacteristics": {
+            "title": "rfTransistorCharacteristics",
+            "description": "What the part is for: its band, supply and power class, as the datasheet states them (title block, typical-performance table). Required on every record.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "frequencyRange": {
+                    "description": "Frequency band the part is characterised for, in Hz: minimum = lower edge, maximum = upper edge.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "supplyVoltage": {
+                    "description": "Drain supply voltage V_DD the part is characterised at, in V: nominal = the typical / headline supply ('50 V', 'Supply Voltage (Typ) 48'); minimum / maximum = a printed characterisation range ('Characterized from 30 to 50 V').",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "arrangement": {
+                    "$ref": "#/$defs/arrangement"
+                },
+                "ratedOutputPower": {
+                    "description": "The output-power class(es) the maker states for the part over frequencyRange, typical: the datasheet title ('100 W CW') or the parametric table ('Peak Power (Typ) 400 W', 'P1dB (Typ) 700 W', '79 W Avg.'). One entry per printed figure. A sheet printing dBm is converted (P = 10^(dBm/10) mW); where both W and dBm are printed, W is stored.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "power": {
+                                "description": "Output power, in W.",
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                            },
+                            "kind": {
+                                "$ref": "#/$defs/powerKind"
+                            },
+                            "compression": {
+                                "description": "Compression point the figure is stated at, when the sheet says so ('P1dB' = compression1dB, 'P3dB' = compression3dB).",
+                                "type": "string",
+                                "enum": [
+                                    "compression1dB",
+                                    "compression3dB",
+                                    "saturated"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "power"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "frequencyRange"
+            ]
+        },
+        "rfPerformancePoint": {
+            "title": "rfPerformancePoint",
+            "description": "One printed RF performance row. dimensionWithTolerance keeps the sheet's columns: minimum = Min., nominal = Typ., maximum = Max. (production-tested rows print Min.; reference-circuit rows print one typical value).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "testCircuit": {
+                    "description": "The circuit the row was measured in, verbatim ('NXP 230 MHz Fixture, 50 ohm system', '13.56 MHz reference circuit').",
+                    "type": "string"
+                },
+                "frequency": {
+                    "description": "Test frequency in Hz (nominal), or the band of a broadband row (minimum / maximum).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "signal": {
+                    "$ref": "#/$defs/signal"
+                },
+                "signalDescription": {
+                    "description": "The signal as printed, for a modulated or unusual signal ('2-carrier W-CDMA, 10 MHz carrier spacing, PAR 7.5 dB').",
+                    "type": "string"
+                },
+                "pulseWidth": {
+                    "description": "RF pulse width, in s ('100 usec' is 100e-6).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "dutyCycle": {
+                    "description": "Pulse duty cycle as a fraction ('20% Duty Cycle' is 0.2).",
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                },
+                "supplyVoltage": {
+                    "description": "V_DD of the row, in V.",
+                    "type": "number"
+                },
+                "quiescentDrainCurrent": {
+                    "description": "I_DQ of the row, in A (a multi-die part prints one per die in the row text: store the whole-amplifier figure only if printed as one).",
+                    "type": "number"
+                },
+                "caseTemperature": {
+                    "description": "Case temperature of the row, in degrees Celsius, when printed.",
+                    "type": "number"
+                },
+                "inputPower": {
+                    "description": "Input power P_in of the row, in W.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "inputPowerKind": {
+                    "$ref": "#/$defs/powerKind"
+                },
+                "outputPower": {
+                    "description": "Output power P_out, in W.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "outputPowerKind": {
+                    "$ref": "#/$defs/powerKind"
+                },
+                "outputPowerDefinition": {
+                    "description": "What fixes the stated P_out: 'atInputPower' = the row's stated P_in; 'compression1dB' / 'compression3dB' = P1dB / P3dB; 'saturated' = P_sat.",
+                    "type": "string",
+                    "enum": [
+                        "atInputPower",
+                        "compression1dB",
+                        "compression3dB",
+                        "saturated"
+                    ]
+                },
+                "powerGain": {
+                    "description": "Power gain G_ps, in dB (documented SI exception).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "drainEfficiency": {
+                    "description": "Drain efficiency eta_D as a fraction (79.6 % is 0.796).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "inputReturnLoss": {
+                    "description": "Input return loss IRL, in dB, positive magnitude (a printed '-15 dB' is stored 15, the PEAS rfBandBase convention).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "adjacentChannelPowerRatio": {
+                    "description": "Adjacent-channel power ratio ACPR, in dBc, signed as printed (negative).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "sourceImpedance": {
+                    "description": "Zsource at this frequency: the test-circuit impedance seen from gate to ground.",
+                    "$ref": "#/$defs/impedance"
+                },
+                "loadImpedance": {
+                    "description": "Zload at this frequency: the test-circuit impedance seen from drain to ground.",
+                    "$ref": "#/$defs/impedance"
+                }
+            },
+            "required": [
+                "frequency"
+            ],
+            "anyOf": [
+                {
+                    "required": [
+                        "outputPower"
+                    ]
+                },
+                {
+                    "required": [
+                        "powerGain"
+                    ]
+                },
+                {
+                    "required": [
+                        "drainEfficiency"
+                    ]
+                },
+                {
+                    "required": [
+                        "loadImpedance"
+                    ]
+                }
+            ],
+            "dependentRequired": {
+                "outputPowerKind": [
+                    "outputPower"
+                ],
+                "outputPowerDefinition": [
+                    "outputPower"
+                ],
+                "inputPowerKind": [
+                    "inputPower"
+                ],
+                "dutyCycle": [
+                    "pulseWidth"
+                ]
+            }
+        },
+        "loadMismatchPoint": {
+            "title": "rfLoadMismatchPoint",
+            "description": "One load mismatch / ruggedness row: the part survives the stated VSWR under the stated drive.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "frequency": {
+                    "description": "Test frequency, in Hz.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "signal": {
+                    "$ref": "#/$defs/signal"
+                },
+                "signalDescription": {
+                    "type": "string"
+                },
+                "pulseWidth": {
+                    "description": "In s.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "dutyCycle": {
+                    "description": "Fraction.",
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                },
+                "vswr": {
+                    "description": "Load VSWR of the test, dimensionless (>= 1). '> 65:1' is minimum 65 with excludeMinimum true.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "allPhaseAngles": {
+                    "description": "True when the sheet says the VSWR was applied at all phase angles.",
+                    "type": "boolean"
+                },
+                "inputPower": {
+                    "description": "Input power of the test, in W.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "inputPowerKind": {
+                    "$ref": "#/$defs/powerKind"
+                },
+                "overdrive": {
+                    "description": "Overdrive above the nominal drive, in dB, when printed ('3 dB Overdrive').",
+                    "type": "number"
+                },
+                "supplyVoltage": {
+                    "description": "Test V_DD, in V.",
+                    "type": "number"
+                },
+                "quiescentDrainCurrent": {
+                    "description": "I_DQ, in A.",
+                    "type": "number"
+                },
+                "noDeviceDegradation": {
+                    "description": "True when the printed result is 'No Device Degradation'.",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "vswr"
+            ]
+        },
+        "esdRating": {
+            "title": "rfEsdRating",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "model": {
+                    "type": "string",
+                    "enum": [
+                        "humanBodyModel",
+                        "chargedDeviceModel",
+                        "machineModel"
+                    ]
+                },
+                "standard": {
+                    "description": "Test standard as printed ('JS-001-2017').",
+                    "type": "string"
+                },
+                "class": {
+                    "description": "Classification as printed ('1B', 'C3').",
+                    "type": "string"
+                },
+                "voltage": {
+                    "description": "Voltage the part passes, in V.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                }
+            },
+            "required": [
+                "model"
+            ],
+            "anyOf": [
+                {
+                    "required": [
+                        "class"
+                    ]
+                },
+                {
+                    "required": [
+                        "voltage"
+                    ]
+                }
+            ]
+        },
+        "thermalCondition": {
+            "title": "rfThermalCondition",
+            "description": "The RF operating condition an RF thermal figure is measured under (AN1955 practice: R_th is measured while the part amplifies).",
+            "type": "object",
+            "properties": {
+                "caseTemperature": {
+                    "description": "Case temperature, in degrees Celsius.",
+                    "type": "number"
+                },
+                "outputPower": {
+                    "description": "Output power, in W.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "outputPowerKind": {
+                    "$ref": "#/$defs/powerKind"
+                },
+                "supplyVoltage": {
+                    "description": "V_DD, in V.",
+                    "type": "number"
+                },
+                "quiescentDrainCurrent": {
+                    "description": "I_DQ, in A.",
+                    "type": "number"
+                },
+                "frequency": {
+                    "description": "In Hz.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "pulseWidth": {
+                    "description": "In s.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "dutyCycle": {
+                    "description": "Fraction.",
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                }
+            }
+        },
+        "rfThermal": {
+            "title": "rfTransistorThermal",
+            "description": "RF-specific thermal data that the shared semiconductor thermal block has no slot for. The steady R_th(j-c) value itself stays in datasheetInfo.thermal.thermalResistanceJunctionCase.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "junctionCaseConditions": {
+                    "description": "Condition under which thermal.thermalResistanceJunctionCase was measured.",
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/thermalCondition"
+                        }
+                    ],
+                    "unevaluatedProperties": false
+                },
+                "pulsedThermalImpedance": {
+                    "description": "Junction-to-case thermal impedance Z_th(j-c) under a printed pulsed condition.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "allOf": [
+                            {
+                                "$ref": "#/$defs/thermalCondition"
+                            },
+                            {
+                                "properties": {
+                                    "value": {
+                                        "description": "Z_th(j-c), in K/W.",
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                    }
+                                },
+                                "required": [
+                                    "value"
+                                ]
+                            }
+                        ],
+                        "unevaluatedProperties": false
+                    }
+                },
+                "caseOperatingTemperature": {
+                    "description": "Case operating temperature range T_C from the maximum-ratings table, in degrees Celsius.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                }
+            }
+        },
+        "curves": {
+            "title": "rfTransistorCurves",
+            "description": "Characteristic curves from the datasheet.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cissVsVds": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "C_iss vs V_DS"
+                },
+                "cossVsVds": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "C_oss vs V_DS"
+                },
+                "crssVsVds": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "C_rss vs V_DS"
+                },
+                "outputPowerVsInputPower": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "P_out [W] vs P_in [W]"
+                },
+                "powerGainVsOutputPower": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "G_ps [dB] vs P_out [W]"
+                },
+                "drainEfficiencyVsOutputPower": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "eta_D [fraction] vs P_out [W]"
+                },
+                "thermalImpedance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
+                    "description": "Z_th(j-c) vs pulse width"
+                }
+            }
+        }
+    }
+}

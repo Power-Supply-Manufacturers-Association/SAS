@@ -23,7 +23,8 @@
                         "jfet",
                         "optocoupler",
                         "led",
-                        "module"
+                        "module",
+                        "rfTransistor"
                     ]
                 },
                 "maximumJunctionTemperature": {
@@ -432,6 +433,46 @@
                             "description": "Whether the module must integrate an NTC temperature-sense thermistor.",
                             "type": "boolean"
                         }
+                    },
+                    "required": []
+                },
+                {
+                    "description": "RF-power-transistor-specific requirements",
+                    "properties": {
+                        "deviceType": {
+                            "const": "rfTransistor"
+                        },
+                        "allowedStructures": {
+                            "description": "Device structures acceptable for this design (part-side anchor: rfTransistor.json subType).",
+                            "type": "array",
+                            "items": {
+                                "$ref": "../rfTransistor.json#/$defs/subType"
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                        },
+                        "frequencyRange": {
+                            "description": "Band the part must cover, in Hz: minimum = lower edge, maximum = upper edge. Matched against rfCharacteristics.frequencyRange.",
+                            "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                        },
+                        "supplyVoltage": {
+                            "description": "Drain supply V_DD the design runs at, in V.",
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "minimumOutputPower": {
+                            "description": "Required minimum output power, in W, of the kind stated in outputPowerKind.",
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "outputPowerKind": {
+                            "$ref": "../rfTransistor.json#/$defs/powerKind"
+                        }
+                    },
+                    "dependentRequired": {
+                        "outputPowerKind": [
+                            "minimumOutputPower"
+                        ]
                     },
                     "required": []
                 }

@@ -33,6 +33,9 @@ set(SAS_QT_EXTRA_SCHEMAS
     "${CMAKE_CURRENT_SOURCE_DIR}/schemas/optocoupler.json"
     # led.json: designRequirements.json anchors its LED emission on led.json#/$defs/emission.
     "${CMAKE_CURRENT_SOURCE_DIR}/schemas/led.json"
+    # rfTransistor.json: designRequirements.json anchors allowedStructures / outputPowerKind on
+    # rfTransistor.json#/$defs/subType and #/$defs/powerKind (same Windows $id-resolution reason).
+    "${CMAKE_CURRENT_SOURCE_DIR}/schemas/rfTransistor.json"
     # module.json is referenced by designRequirements.json (allowedSwitchTechnologies ->
     # module.json#/$defs/switchTechnology); feed it as a source so Windows quicktype resolves
     # the ref by $id (it fails to fetch the relative file $ref on Windows, unlike Linux).

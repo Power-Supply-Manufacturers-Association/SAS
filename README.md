@@ -68,7 +68,7 @@ Every SAS document has three parts, matching the PEAS pattern:
 ### The field-name discriminator
 
 `SAS.json` carries `inputs`, `outputs`, and **exactly one** of
-`{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, led, module}` — enforced by a top-level `oneOf`. **The field name
+`{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, led, module, rfTransistor}` — enforced by a top-level `oneOf`. **The field name
 *is* the discriminator; there is no `deviceType` property.** Each device field
 `$ref`s its own schema file, so a MOSFET document simply has no `diode` key and
 vice versa:
@@ -86,6 +86,7 @@ SAS.json
   |     +-- optocoupler ./optocoupler.json
   |     +-- led        ./led.json   (visible / white / IR / UV emitter)
   |     +-- module     ./module.json   (multi-die power module)
+  |     +-- rfTransistor ./rfTransistor.json   (RF power LDMOS / VDMOS / GaN HEMT)
   +-- outputs[]        ./outputs.json  (aligned positionally with inputs.operatingPoints)
 ```
 
@@ -95,7 +96,7 @@ Each device file has the same outer shape — `manufacturerInfo` (+ nested
 prefixes — the file it lives in already fixes the device type):
 
 ```
-<device>.json                       (mosfet | diode | igbt | bjt | thyristor | jfet | optocoupler | led | module)
+<device>.json                       (mosfet | diode | igbt | bjt | thyristor | jfet | optocoupler | led | module | rfTransistor)
   +-- manufacturerInfo
   |     +-- name, reference, status, family, datasheetUrl, spiceModel, ...
   |     +-- datasheetInfo
@@ -325,7 +326,7 @@ The Foster network allows accurate transient thermal simulation -- essential for
 ```
 SAS/
 +-- schemas/
-|   +-- SAS.json              Top-level: inputs + (one of mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/led/module) + outputs
+|   +-- SAS.json              Top-level: inputs + (one of mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/led/module/rfTransistor) + outputs
 |   +-- mosfet.json           MOSFET device data
 |   +-- diode.json            Diode device data (per-subType required-field rules)
 |   +-- igbt.json             IGBT device data
@@ -335,6 +336,7 @@ SAS/
 |   +-- optocoupler.json      Optocoupler device data (isolation = PEAS isolationRating)
 |   +-- led.json              LED device data (emitters[]: electrical + optical per die)
 |   +-- module.json           Multi-die power module data (topology + per-switch $refs)
+|   +-- rfTransistor.json     RF power transistor data (band, output power, gain, efficiency; no R_DS(on))
 |   +-- inputs.json           Operating points + design requirements
 |   +-- inputs/
 |   |   +-- designRequirements.json
@@ -357,6 +359,7 @@ SAS/
 |   +-- 12_jfet_jfe150.json                low-noise n-channel JFET
 |   +-- 17_led_ir_vsmb10941x01.json        940 nm infrared emitter (radiometric output)
 |   +-- 19_mosfet_vsd_max_only_irf8736.json  30 V MOSFET, body-diode V_SD printed max-only, with its test conditions
+|   +-- 21_rftransistor_mrf101an.json     100 W CW 1.8-250 MHz 50 V LDMOS RF power transistor
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
@@ -539,6 +542,7 @@ Key features demonstrated:
 | **jfet** | drainSourceVoltage or gateDrainVoltageMax |
 | **optocoupler** | `electrical` itself, with isolation.withstandVoltageRms (V_ISO); phototransistor/photodarlington also collectorEmitterVoltage, currentTransferRatio |
 | **module** | topology, switchTechnology, numberOfSwitches, switch (whose own required set is the mosfet or igbt one above, per switchTechnology) |
+| **rfTransistor** | part, rfCharacteristics.frequencyRange, and the datasheet's DC block: `electrical` for a single-die part or one `dies[]` entry per die (never both; dual/array packages use `dies[]`), each with drainSourceBreakdownVoltage or drainSourceVoltageRating. A part known only from a maker's parametric page cannot be stored. No onResistance or gate-charge slot |
 
 ---
 
@@ -548,7 +552,7 @@ SAS ships **no part data**: the `data/` directory is empty by design. It is rese
 manufacturing building blocks (semiconductor dies and packages), none of which have been
 catalogued yet. All finished, orderable semiconductors live in `TAS/data/`
 (`mosfets.ndjson`, `diodes.ndjson`, `igbts.ndjson`, `bjts.ndjson`, `thyristors.ndjson`,
-`jfets.ndjson`, `optocouplers.ndjson`, `leds.ndjson`) as PEAS-wrapped
+`jfets.ndjson`, `optocouplers.ndjson`, `leds.ndjson`, `rf_transistors.ndjson`) as PEAS-wrapped
 `{"semiconductor": {...}}` records validated against these SAS schemas.
 
 ---

@@ -1,0 +1,286 @@
+{
+  "rfTransistor": {
+    "manufacturerInfo": {
+      "name": "NXP Semiconductors",
+      "reference": "MRF101AN",
+      "orderCode": "MRF101AN",
+      "datasheetUrl": "https://www.nxp.com/docs/en/data-sheet/MRF101AN.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "MRF101AN",
+          "description": "Wideband RF Power LDMOS Transistor, 100 W CW over 1.8-250 MHz, 50 V",
+          "technology": "Si",
+          "subType": "ldmos",
+          "case": "TO-220-3L",
+          "package": "SIL3"
+        },
+        "electrical": {
+          "drainSourceVoltageRating": {
+            "minimum": -0.5,
+            "maximum": 133
+          },
+          "gateSourceVoltageRating": {
+            "minimum": -6.0,
+            "maximum": 10
+          },
+          "operatingVoltageMax": 50,
+          "powerDissipation": 182,
+          "drainSourceBreakdownVoltage": {
+            "minimum": 133
+          },
+          "drainSourceBreakdownVoltageId": 0.05,
+          "gateLeakageCurrent": {
+            "maximum": 1e-06
+          },
+          "gateLeakageCurrentVgs": 5,
+          "drainLeakageCurrent": {
+            "maximum": 1e-05
+          },
+          "drainLeakageCurrentVds": 100,
+          "gateThresholdVoltage": {
+            "minimum": 1.7,
+            "nominal": 2.2,
+            "maximum": 2.7
+          },
+          "gateThresholdVoltageVds": 10,
+          "gateThresholdVoltageId": 0.00029,
+          "gateQuiescentVoltage": {
+            "nominal": 2.5
+          },
+          "gateQuiescentVoltageVds": 50,
+          "gateQuiescentVoltageId": 0.1,
+          "drainSourceOnVoltage": {
+            "nominal": 0.45
+          },
+          "drainSourceOnVoltageVgs": 10,
+          "drainSourceOnVoltageId": 1,
+          "forwardTransconductance": {
+            "nominal": 7.1
+          },
+          "forwardTransconductanceVds": 10,
+          "forwardTransconductanceId": 8.8,
+          "inputCapacitance": 1.49e-10,
+          "outputCapacitance": 4.34e-11,
+          "reverseTransferCapacitance": 9.6e-13,
+          "capacitanceMeasurementVds": 50,
+          "capacitanceMeasurementFrequency": 1000000.0
+        },
+        "rfCharacteristics": {
+          "frequencyRange": {
+            "minimum": 1800000.0,
+            "maximum": 250000000.0
+          },
+          "supplyVoltage": {
+            "minimum": 30,
+            "nominal": 50,
+            "maximum": 50
+          },
+          "ratedOutputPower": [
+            {
+              "power": 100,
+              "kind": "continuousWave"
+            }
+          ]
+        },
+        "rfPerformance": [
+          {
+            "testCircuit": "NXP 230 MHz Fixture, 50 ohm system",
+            "frequency": {
+              "nominal": 230000000.0
+            },
+            "signal": "pulsed",
+            "pulseWidth": 0.0001,
+            "dutyCycle": 0.2,
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "inputPower": 0.9,
+            "outputPower": {
+              "nominal": 115
+            },
+            "outputPowerKind": "peak",
+            "outputPowerDefinition": "atInputPower",
+            "powerGain": {
+              "nominal": 21.1
+            },
+            "drainEfficiency": {
+              "nominal": 0.767
+            },
+            "sourceImpedance": {
+              "resistance": 2.1,
+              "reactance": 5.9
+            },
+            "loadImpedance": {
+              "resistance": 5.5,
+              "reactance": 3.2
+            }
+          },
+          {
+            "testCircuit": "NXP 230 MHz Fixture",
+            "frequency": {
+              "nominal": 230000000.0
+            },
+            "signal": "pulsed",
+            "pulseWidth": 0.0001,
+            "dutyCycle": 0.2,
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "outputPower": {
+              "nominal": 110
+            },
+            "outputPowerKind": "peak",
+            "outputPowerDefinition": "compression1dB"
+          },
+          {
+            "testCircuit": "NXP 230 MHz Fixture",
+            "frequency": {
+              "nominal": 230000000.0
+            },
+            "signal": "pulsed",
+            "pulseWidth": 0.0001,
+            "dutyCycle": 0.2,
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "outputPower": {
+              "nominal": 128
+            },
+            "outputPowerKind": "peak",
+            "outputPowerDefinition": "compression3dB"
+          },
+          {
+            "testCircuit": "13.56 MHz compact reference circuit, 50 ohm system",
+            "frequency": {
+              "nominal": 13560000.0
+            },
+            "signal": "continuousWave",
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "inputPower": 0.25,
+            "inputPowerKind": "continuousWave",
+            "outputPower": {
+              "nominal": 130
+            },
+            "outputPowerKind": "continuousWave",
+            "outputPowerDefinition": "atInputPower",
+            "powerGain": {
+              "nominal": 27.1
+            },
+            "drainEfficiency": {
+              "nominal": 0.796
+            }
+          }
+        ],
+        "loadMismatch": [
+          {
+            "frequency": {
+              "nominal": 230000000.0
+            },
+            "signal": "pulsed",
+            "pulseWidth": 0.0001,
+            "dutyCycle": 0.2,
+            "vswr": {
+              "minimum": 65,
+              "excludeMinimum": true
+            },
+            "allPhaseAngles": true,
+            "inputPower": 1.8,
+            "inputPowerKind": "peak",
+            "overdrive": 3,
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "noDeviceDegradation": true
+          }
+        ],
+        "esdRatings": [
+          {
+            "model": "humanBodyModel",
+            "standard": "JS-001-2017",
+            "class": "1B",
+            "voltage": 1000
+          },
+          {
+            "model": "chargedDeviceModel",
+            "standard": "JS-002-2014",
+            "class": "C3",
+            "voltage": 1200
+          }
+        ],
+        "thermal": {
+          "thermalResistanceJunctionCase": 1.1,
+          "junctionTemperatureMin": -40,
+          "junctionTemperatureMax": 175,
+          "storageTemperature": {
+            "minimum": -65,
+            "maximum": 150
+          }
+        },
+        "rfThermal": {
+          "junctionCaseConditions": {
+            "caseTemperature": 77,
+            "outputPower": 150,
+            "outputPowerKind": "continuousWave",
+            "supplyVoltage": 50,
+            "quiescentDrainCurrent": 0.1,
+            "frequency": 40680000.0
+          },
+          "pulsedThermalImpedance": [
+            {
+              "value": 0.37,
+              "caseTemperature": 73,
+              "outputPower": 113,
+              "outputPowerKind": "peak",
+              "pulseWidth": 0.0001,
+              "dutyCycle": 0.2,
+              "supplyVoltage": 50,
+              "quiescentDrainCurrent": 0.1,
+              "frequency": 230000000.0
+            }
+          ],
+          "caseOperatingTemperature": {
+            "minimum": -40,
+            "maximum": 150
+          }
+        },
+        "mechanical": {
+          "case": "TO-220-3L",
+          "pinout": [
+            {
+              "pin": "1",
+              "name": "Gate",
+              "function": "gate"
+            },
+            {
+              "pin": "2",
+              "name": "Source",
+              "function": "source"
+            },
+            {
+              "pin": "3",
+              "name": "Drain",
+              "function": "drain"
+            }
+          ]
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "NXP MRF101AN MRF101BN Technical Data, Rev. 1, 05/2019",
+            "sourceUrl": "https://www.nxp.com/docs/en/data-sheet/MRF101AN.pdf",
+            "retrievedDate": "2026-12-21",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-21"
+          },
+          {
+            "source": "manufacturerParametric",
+            "sourceName": "NXP product page MRF101AN",
+            "sourceUrl": "https://www.nxp.com/part/MRF101AN",
+            "retrievedDate": "2026-12-21",
+            "fields": [
+              "datasheetInfo.part.package",
+              "datasheetInfo.part.description"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
