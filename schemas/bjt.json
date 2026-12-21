@@ -327,6 +327,15 @@
                     "type": "number",
                     "description": "P_D max in Watts"
                 },
+                "powerDissipationBasis": {
+                    "description": "The thermal condition powerDissipation is stated at, as the datasheet's rating row or its footnote prints it: `case` = at a stated case / mounting-base temperature (Tc, Tmb, e.g. 25 C); `ambient` = free air at a stated ambient temperature (Ta), no heatsink; `board` = mounted on a stated PCB / copper pad at a stated ambient. A 20 W at Tc and a 1.35 W at Ta are different ratings and must not be compared as one. Absent = not stated; never inferred from the package or from a thermal resistance.",
+                    "type": "string",
+                    "enum": [
+                        "case",
+                        "ambient",
+                        "board"
+                    ]
+                },
                 "voltageNoiseDensity": {
                     "type": "number",
                     "minimum": 0,
