@@ -2226,3 +2226,93 @@ def test_integrated_temperature_sensor_rejected_on_other_devices(sas_validator, 
 def test_integrated_temperature_sensor_rejected_on_igbt_and_bjt(sas_validator):
     assert_invalid(sas_validator, _igbt(integratedTemperatureSensor=True))
     assert_invalid(sas_validator, _bjt(integratedTemperatureSensor=True))
+
+
+# ---------------------------------------------------------------------------
+# mosfet part.gateInterface (Alf ruling 216, 2026-12-22): integrated-driver GaN FETs.
+# Under 'integratedDriver' V_GS(th), Q_g and the package continuous-drain-current rule are
+# not required (TI prints none of them for LMG3624); the fields stay allowed. Every other
+# value (absent, 'externalGate') keeps the rules that applied before the field existed.
+# ---------------------------------------------------------------------------
+
+LMG3624_EXAMPLE = "22_mosfet_integrated_driver_lmg3624.json"
+LMG2610_EXAMPLE = "23_mosfet_integrated_driver_halfbridge_lmg2610.json"
+
+
+def test_integrated_driver_single_die_example_validates(sas_validator):
+    assert_valid(sas_validator, _ex(LMG3624_EXAMPLE))
+
+
+def test_integrated_driver_two_die_example_validates(sas_validator):
+    assert_valid(sas_validator, _ex(LMG2610_EXAMPLE))
+
+
+@pytest.mark.parametrize("value", [None, "externalGate"])
+def test_gate_pin_part_still_needs_gate_and_current(sas_validator, value):
+    doc = _ex(LMG3624_EXAMPLE)
+    part = _di(doc)["part"]
+    if value is None:
+        del part["gateInterface"]
+    else:
+        part["gateInterface"] = value
+    errs = " | ".join(e.message for e in sas_validator.iter_errors(doc))
+    assert "'gateThresholdVoltage' is a required property" in errs
+    assert "'totalGateCharge' is a required property" in errs
+    assert "'continuousDrainCurrent' is a required property" in errs
+
+
+@pytest.mark.parametrize("value", [None, "externalGate"])
+def test_gate_pin_dies_still_need_gate(sas_validator, value):
+    doc = _ex(LMG2610_EXAMPLE)
+    part = _di(doc)["part"]
+    if value is None:
+        del part["gateInterface"]
+    else:
+        part["gateInterface"] = value
+    assert_invalid(sas_validator, doc, contains="'gateThresholdVoltage' is a required property")
+
+
+def test_integrated_driver_allows_printed_gate_charge(sas_validator):
+    # LMG3100R017 (SLUSF82C p5) prints the internal FET's Q_g 20 nC at V_GS = 5 V but no V_GS(th).
+    doc = _ex(LMG3624_EXAMPLE)
+    el = _di(doc)["electrical"]
+    el["totalGateCharge"] = 2.0e-08
+    el["totalGateChargeVgs"] = 5
+    assert_valid(sas_validator, doc)
+
+
+def test_gate_interface_unknown_value_rejected(sas_validator):
+    doc = _ex(LMG3624_EXAMPLE)
+    _di(doc)["part"]["gateInterface"] = "logicInput"
+    assert_invalid(sas_validator, doc)
+
+
+def test_existing_mosfet_examples_accept_external_gate(sas_validator, mosfet_doc, multi_die_doc):
+    for doc in (mosfet_doc, multi_die_doc):
+        doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["gateInterface"] = "externalGate"
+        assert_valid(sas_validator, doc)
+
+
+def test_integrated_driver_does_not_lift_module_switch_gate(sas_validator, module_doc):
+    # A MOSFET module switch position still requires V_GS(th): module.json refs mosfet electrical.
+    assert_valid(sas_validator, module_doc)
+    del _module_electrical(module_doc)["switch"]["gateThresholdVoltage"]
+    assert_invalid(sas_validator, module_doc, contains="'gateThresholdVoltage' is a required property")
+
+
+@pytest.mark.parametrize("device, example", [
+    ("diode", "02_diode_stps30l60ct.json"), ("module", "03_module_ff2mr12w3m1h.json"),
+    ("thyristor", "08_thyristor_scr_bt151_500r.json"), ("optocoupler", "11_optocoupler_vo617a_3.json"),
+    ("jfet", "12_jfet_jfe150.json"), ("rfTransistor", "21_rftransistor_mrf101an.json")])
+def test_gate_interface_rejected_on_other_devices(sas_validator, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    doc[device]["manufacturerInfo"]["datasheetInfo"]["part"]["gateInterface"] = "integratedDriver"
+    assert_invalid(sas_validator, doc)
+
+
+def test_gate_interface_rejected_on_igbt_and_bjt(sas_validator):
+    assert_valid(sas_validator, _igbt())
+    assert_valid(sas_validator, _bjt())
+    assert_invalid(sas_validator, _igbt(gateInterface="integratedDriver"))
+    assert_invalid(sas_validator, _bjt(gateInterface="integratedDriver"))

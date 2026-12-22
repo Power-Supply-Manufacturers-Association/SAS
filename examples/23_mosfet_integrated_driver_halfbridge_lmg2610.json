@@ -1,0 +1,56 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Texas Instruments",
+      "reference": "LMG2610",
+      "datasheetUrl": "https://www.ti.com/lit/ds/symlink/lmg2610.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "LMG2610",
+          "technology": "GaN",
+          "case": "VQFN-40 (RRG)",
+          "description": "Integrated 650-V GaN half bridge for active-clamp flyback converters: two GaN FETs with integrated gate drivers, commanded through the INL / INH logic pins (SNOSDE2A)",
+          "dieConfiguration": "dual",
+          "internalConnection": "halfBridge",
+          "gateInterface": "integratedDriver"
+        },
+        "dies": [
+          {
+            "name": "Low-side",
+            "role": "Low-side GaN power FET (SW to SL)",
+            "subType": "nChannel",
+            "electrical": {
+              "drainSourceVoltage": 650,
+              "onResistance": 0.17,
+              "onResistanceId": 3,
+              "outputCapacitance": 2.2e-11,
+              "capacitanceMeasurementVds": 400,
+              "outputCharge": 1.97e-08,
+              "reverseRecoveryCharge": 0
+            }
+          },
+          {
+            "name": "High-side",
+            "role": "High-side GaN power FET (DH to SW)",
+            "subType": "nChannel",
+            "electrical": {
+              "drainSourceVoltage": 650,
+              "onResistance": 0.248,
+              "onResistanceId": 1.75,
+              "outputCapacitance": 2.24e-11,
+              "capacitanceMeasurementVds": 400,
+              "outputCharge": 1.551e-08,
+              "reverseRecoveryCharge": 0
+            }
+          }
+        ],
+        "thermal": {
+          "thermalResistanceJunctionCase": 1.22,
+          "thermalResistanceJunctionAmbient": 25.3,
+          "junctionTemperatureMax": 150,
+          "junctionTemperatureMin": -40
+        }
+      }
+    }
+  }
+}

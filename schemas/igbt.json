@@ -122,6 +122,9 @@
                                 "integratedTemperatureSensor": {
                                     "not": {}
                                 },
+                                "gateInterface": {
+                                    "not": {}
+                                },
                                 "antiParallelDiode": {
                                     "description": "True when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the same package, or the integrated diode of a reverse-conducting IGBT. False when the datasheet shows no such diode. Absent = not stated.",
                                     "type": "boolean"

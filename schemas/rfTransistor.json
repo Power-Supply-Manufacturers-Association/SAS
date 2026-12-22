@@ -166,6 +166,9 @@
                                 "integratedTemperatureSensor": {
                                     "not": {}
                                 },
+                                "gateInterface": {
+                                    "not": {}
+                                },
                                 "isolatedPackage": {
                                     "not": {}
                                 },

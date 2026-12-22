@@ -300,6 +300,7 @@ field** — the device type is the top-level field name.
 | `antiParallelDiode` | boolean | No | **igbt only** (every other device file forbids it). `true` when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the package, or the integrated diode of a reverse-conducting IGBT. `false` when the datasheet shows no such diode. Absent = not stated. Never inferred from the part number |
 | `isolatedPackage` | boolean | No | **igbt only** (every other device file forbids it). `true` when the mounting tab or backside is electrically isolated from the collector (ISOPLUS247, i4-PAK, TO-220FP / FullPak), as stated by the datasheet. `false` when the datasheet shows a non-isolated tab. Absent = not stated. Never inferred from the part number or package name |
 | `isolationVoltage` | number | No | **igbt only** (every other device file forbids it). Isolation test voltage of the isolated tab or backside, V RMS for 1 min, as stated by the datasheet. Absent = not stated |
+| `gateInterface` | string (enum) | No | **mosfet only** (every other device file forbids it, the module file included). How the switch is commanded: `externalGate` = the FET's gate is a pin, driven by an external driver (every discrete MOSFET); `integratedDriver` = the gate driver is inside the package and the part is commanded through a logic input pin (IN, INL / INH, HI / LI), the internal gate is not a pin (TI LMG3624 SLUSFB7C, LMG3100R017 SLUSF82C). With `integratedDriver`, `gateThresholdVoltage`, `totalGateCharge` and the package continuous-drain-current rule are not required (see [Integrated-driver GaN FETs](#integrated-driver-gan-fets)). Absent = an external gate, the meaning of every record written before the field existed. Never inferred from the part number |
 
 Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `allOf`:
 
@@ -401,21 +402,41 @@ where the datasheet prints it (absent = not printed, never inferred or defaulted
 
 Electrical characteristics specific to MOSFETs. Closed object.
 
-**Required**: `drainSourceVoltage`, `onResistance`, `gateThresholdVoltage`, `totalGateCharge`,
-and a continuous drain current rating: `continuousDrainCurrent` (case-referred, T_C = 25 °C)
+**Required**: `drainSourceVoltage`, `onResistance`; `gateThresholdVoltage` and `totalGateCharge`
+unless `part.gateInterface` is `integratedDriver`; and, again unless `integratedDriver`, a
+continuous drain current rating: `continuousDrainCurrent` (case-referred, T_C = 25 °C)
 **or**, for a part whose datasheet rates I_D only at an ambient temperature, at least one
 [`ambientRatings`](#mosfetambientrating) point carrying `continuousDrainCurrent`.
 
-The field set lives in `mosfet.json#/$defs/electricalBase`, which requires the first four;
-`electrical` is that base plus the drain-current rule, written as
+The field set lives in `mosfet.json#/$defs/electricalBase`, which requires the first two;
+`gateCharacteristicsRequired` requires `gateThresholdVoltage` and `totalGateCharge`;
+`electrical` is the base plus `gateCharacteristicsRequired` plus the drain-current rule, written as
 `if (some ambientRatings point has continuousDrainCurrent) else required: ["continuousDrainCurrent"]`
 so a part with neither still fails with *'continuousDrainCurrent' is a required property*. A part
 that prints a T_C rating is unchanged. The split exists because
 [`dies[].electrical`](#mosfetdie) uses the **base**: a continuous drain current is a
 package rating, and vendors such as TI publish one operating current for a package
 holding two die (SLPS666), so requiring it per die would make the faithful record
-unwritable. Everything that `$ref`s `#/$defs/electrical` — the package-level block and
-the module `switch` block — still requires a drain-current rating.
+unwritable. `datasheetInfo.electrical` refs the base, and a `datasheetInfo.allOf` rule applies
+`electrical` to it (and `gateCharacteristicsRequired` to every die's block) unless
+`part.gateInterface` is `integratedDriver`; the module `switch` block refs `electrical` directly,
+so a module switch position always requires the gate figures and a drain-current rating.
+
+#### Integrated-driver GaN FETs
+
+TI's GaN power stages (LMG3624, LMG3622, LMG3422R030, LMG2610, LMG3100R017, ...) put the gate
+driver inside the package. The control terminal is a logic pin with a 1.7-2.45 V input threshold
+(LMG3624 SLUSFB7C p7), and the sheets print the power-switch physics (V_DS, R_DS(on), C_oss,
+Q_oss, switching times, thermal) but no V_GS(th), and mostly no Q_g or case-referred I_D. Such a
+part is written with `part.gateInterface: "integratedDriver"`; `gateThresholdVoltage` and
+`totalGateCharge` are then written only when the sheet prints them for the internal FET
+(LMG3100R017 SLUSF82C p5 prints Q_g 20 nC at V_GS = 5 V). **A logic-input threshold (V_IT+,
+V_IH) is never a `gateThresholdVoltage`**, an IN abs max is never a `gateSourceVoltageMax`, and
+the logic level an R_DS(on) is printed at (VIN = 5 V) is never an `onResistanceVgs`. The
+integrated driver, protection and logic pins are described by the CTAS `powerStage` record, which
+links to this record through `integratedPowerStage.switches[].semiconductorRef`. Examples:
+`examples/22_mosfet_integrated_driver_lmg3624.json`,
+`examples/23_mosfet_integrated_driver_halfbridge_lmg2610.json`.
 
 **Case vs ambient.** `continuousDrainCurrent` and `powerDissipation` are **case-referred**
 (T_C = 25 °C). Small packages without an exposed pad (SO-8, SOT-23, TSOP-6, SC-70, wafer-level
@@ -429,22 +450,22 @@ counts as case-referred.
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
 | `drainSourceVoltage` | number | **Yes** | V | V_DS max -- maximum drain-source voltage |
-| `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage |
-| `continuousDrainCurrent` | number | **Yes, unless an ambient point carries I_D** | A | I_D at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
+| `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage. Not for an `integratedDriver` part (no gate pin) |
+| `continuousDrainCurrent` | number | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
 | `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C |
 | `pulsedDrainCurrent` | number | No | A | I_DM -- pulsed drain current |
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
 | `ambientRatings` | array of [mosfetAmbientRating](#mosfetambientrating) | No | — | I_D / P_D / I_S rated at an ambient temperature, one entry per printed condition (time base + mounting). `minItems: 1`, `uniqueItems`. Also allowed per die |
 | `avalancheEnergy` | number | No | J | E_AS -- single-pulse avalanche energy |
 | `onResistance` | number | **Yes** | Ohm | R_DS(on) -- drain-source on-resistance |
-| `onResistanceVgs` | number | No | V | V_GS at which R_DS(on) is specified |
+| `onResistanceVgs` | number | No | V | V_GS at which R_DS(on) is specified. Not for an `integratedDriver` part (its R_DS(on) is printed at a logic-input level) |
 | `onResistanceId` | number | No | A | I_D at which R_DS(on) is specified |
-| `gateThresholdVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | V | V_GS(th) with min/nom/max |
+| `gateThresholdVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** (No for `integratedDriver`) | V | V_GS(th) with min/nom/max. For an `integratedDriver` part only a V_GS(th) printed for the internal FET, never a logic-input threshold |
 | `inputCapacitance` | number | No | F | C_iss -- input capacitance |
 | `outputCapacitance` | number | No | F | C_oss -- output capacitance |
 | `reverseTransferCapacitance` | number | No | F | C_rss -- reverse transfer capacitance |
 | `capacitanceMeasurementVds` | number | No | V | V_DS at which capacitances are measured |
-| `totalGateCharge` | number | **Yes** | C | Q_g -- total gate charge |
+| `totalGateCharge` | number | **Yes** (No for `integratedDriver`) | C | Q_g -- total gate charge |
 | `gateSourceCharge` | number | No | C | Q_gs -- gate-source charge |
 | `gateDrainCharge` | number | No | C | Q_gd -- gate-drain (Miller) charge |
 | `gatePlateauVoltage` | number | No | V | V_GS(pl) -- gate (Miller) plateau voltage, typical, signed as printed (negative for P-channel), from the printed table row only (a value read off the V_GS-Q_g curve belongs in `curves.gateCharge`) |
@@ -594,7 +615,7 @@ and is sealed with `unevaluatedProperties: false`.
 | `role` | string | No | The datasheet's functional name where it gives one ("Control FET", "Sync FET"), verbatim |
 | `pins` | array of string | No | Pin identifiers belonging to this die, matching entries of `mechanical.pinout` |
 | `subType` | string (enum) | **Yes** | Channel type OF THIS DIE: `nChannel` or `pChannel`. `powerBlock` is not legal here — it describes a package, not a die |
-| `electrical` | [mosfetElectricalBase](#mosfetelectrical) | **Yes** | The complete electrical block, per die. Same fields as a single-die part, minus the `continuousDrainCurrent` requirement, which is a package rating — write one only where the vendor publishes it per die, and never put a package figure on a die |
+| `electrical` | [mosfetElectricalBase](#mosfetelectrical) | **Yes** | The electrical block, per die. Same fields as a single-die part (`gateThresholdVoltage` and `totalGateCharge` required unless `part.gateInterface` is `integratedDriver`), minus the `continuousDrainCurrent` requirement, which is a package rating — write one only where the vendor publishes it per die, and never put a package figure on a die |
 | `thermal` | [thermal](#thermal) | No | Per-die thermal figures where the datasheet gives them; the package figure stays in `datasheetInfo.thermal` |
 
 Every die states its own values even when the datasheet prints them as equal

@@ -360,6 +360,8 @@ SAS/
 |   +-- 17_led_ir_vsmb10941x01.json        940 nm infrared emitter (radiometric output)
 |   +-- 19_mosfet_vsd_max_only_irf8736.json  30 V MOSFET, body-diode V_SD printed max-only, with its test conditions
 |   +-- 21_rftransistor_mrf101an.json     100 W CW 1.8-250 MHz 50 V LDMOS RF power transistor
+|   +-- 22_mosfet_integrated_driver_lmg3624.json  650 V GaN FET with integrated gate driver (part.gateInterface integratedDriver)
+|   +-- 23_mosfet_integrated_driver_halfbridge_lmg2610.json  integrated-driver GaN half bridge, two dies
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
@@ -534,7 +536,7 @@ Key features demonstrated:
 
 | Device Type | Required Electrical Fields |
 |-------------|--------------------------|
-| **mosfet** | drainSourceVoltage, onResistance, continuousDrainCurrent, gateThresholdVoltage, totalGateCharge -- in `electrical` for a single-die part. A part whose datasheet rates I_D only at an ambient temperature (SO-8, SOT-23, TSOP-6, SC-70, CSP) omits continuousDrainCurrent and carries an `ambientRatings` point with continuousDrainCurrent instead; a T_A figure is never written into the case-referred field. A `dies[]` entry requires the same set **minus continuousDrainCurrent** (a package rating many vendors publish only per package), plus `name` and `subType` |
+| **mosfet** | drainSourceVoltage, onResistance, continuousDrainCurrent, gateThresholdVoltage, totalGateCharge -- in `electrical` for a single-die part. A part whose datasheet rates I_D only at an ambient temperature (SO-8, SOT-23, TSOP-6, SC-70, CSP) omits continuousDrainCurrent and carries an `ambientRatings` point with continuousDrainCurrent instead; a T_A figure is never written into the case-referred field. A `dies[]` entry requires the same set **minus continuousDrainCurrent** (a package rating many vendors publish only per package), plus `name` and `subType`. A part with `part.gateInterface: "integratedDriver"` (gate driver inside the package, commanded through a logic pin: TI LMG36xx / LMG26xx / LMG31xx) needs only drainSourceVoltage and onResistance, in `electrical` or per die; gateThresholdVoltage and totalGateCharge stay allowed for a figure printed for the internal FET, and a logic-input threshold is never a gateThresholdVoltage |
 | **diode** | depends on `part.subType`: rectifier family (`rectifier`/`schottky`/`sicSchottky`/`fastRecovery`/`ultrafast`/`switching`/`pin`, or no subType) -> reverseVoltage, forwardVoltage, forwardCurrent; zener -> breakdownVoltage, powerDissipation; tvs -> standoffVoltage, clampingVoltage + a pulse rating; esd -> standoffVoltage + a pulse rating. Each pulse rating may state its waveform (`peakPulseCurrentWaveform`, `peakPulsePowerWaveform`, `clampingWaveform` + `clampingCurrent`; PEAS `surgeWaveform` enum), and a waveform requires its value. TVS/ESD may state `polarity` (`unidirectional`/`bidirectional`), only where the vendor's document says so |
 | **igbt** | collectorEmitterVoltage, collectorEmitterSaturation, continuousCollectorCurrent |
 | **bjt** | collectorEmitterVoltage, collectorCurrent -- in `electrical` for a single-die part, and in every `dies[]` entry (plus `name` and `subType`) for a multi-die one |

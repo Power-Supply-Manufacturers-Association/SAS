@@ -1,0 +1,36 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Texas Instruments",
+      "reference": "LMG3624",
+      "datasheetUrl": "https://www.ti.com/lit/ds/symlink/lmg3624.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "LMG3624",
+          "technology": "GaN",
+          "subType": "nChannel",
+          "case": "VQFN-38 (REQ)",
+          "description": "650-V GaN power FET with integrated gate driver and current-sense emulation, commanded through the IN logic pin (SLUSFB7C)",
+          "gateInterface": "integratedDriver"
+        },
+        "electrical": {
+          "drainSourceVoltage": 700,
+          "onResistance": 0.155,
+          "onResistanceId": 3,
+          "outputCapacitance": 2.9e-11,
+          "capacitanceMeasurementVds": 400,
+          "outputCharge": 2.0e-08,
+          "turnOffDelay": 3.2e-08,
+          "fallTime": 2.2e-08,
+          "reverseRecoveryCharge": 0
+        },
+        "thermal": {
+          "thermalResistanceJunctionCase": 1.67,
+          "thermalResistanceJunctionAmbient": 26.5,
+          "junctionTemperatureMax": 150,
+          "junctionTemperatureMin": -40
+        }
+      }
+    }
+  }
+}

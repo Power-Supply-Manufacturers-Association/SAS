@@ -128,7 +128,8 @@
                     ]
                 },
                 "electrical": {
-                    "$ref": "#/$defs/electrical"
+                    "description": "Package-level electrical block. The fields every MOSFET prints (electricalBase); the gate figures and the package continuous-drain-current rating are added by the allOf rule below unless part.gateInterface is 'integratedDriver'.",
+                    "$ref": "#/$defs/electricalBase"
                 },
                 "dies": {
                     "description": "One entry per die in a multi-die package. Present INSTEAD OF the package-level electrical block, never beside it: a two-die part has no single r_DS(on), V_GS(th) or Q_g, and leaving a package-level slot open is what let one die's numbers be recorded as the part's. Order carries no meaning; die are identified by name.",
@@ -209,6 +210,42 @@
                             "dies"
                         ]
                     }
+                },
+                {
+                    "$comment": "A part with a gate pin states its gate (V_GS(th), Q_g) and, as a whole part, its continuous drain current: exactly the rules that applied before part.gateInterface existed. A part whose gate driver is inside the package (part.gateInterface 'integratedDriver') has no gate pin; its sheet prints the logic-input thresholds instead, and its current is limited by the driver's overcurrent protection, printed as an abs-max ID(cnts) / ID(RMS) / ID(peak) with no case reference (LMG3624 SLUSFB7C p5, LMG3422R030 SNOSDA7G p6, LMG2610 SNOSDE2A p5).",
+                    "if": {
+                        "required": [
+                            "part"
+                        ],
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "gateInterface"
+                                ],
+                                "properties": {
+                                    "gateInterface": {
+                                        "const": "integratedDriver"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "electrical": {
+                                "$ref": "#/$defs/electrical"
+                            },
+                            "dies": {
+                                "items": {
+                                    "properties": {
+                                        "electrical": {
+                                            "$ref": "#/$defs/gateCharacteristicsRequired"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             ]
         },
@@ -236,7 +273,7 @@
                             ]
                         },
                         "electrical": {
-                            "description": "The complete electrical block, per die. It uses the shared base rather than the package-level 'electrical': continuousDrainCurrent is a package rating that several vendors publish only for the package as a whole, and a die must never be given a package figure to fill that slot.",
+                            "description": "The electrical block, per die (the gate figures V_GS(th) / Q_g are added by datasheetInfo's rule unless part.gateInterface is 'integratedDriver'). It uses the shared base rather than the package-level 'electrical': continuousDrainCurrent is a package rating that several vendors publish only for the package as a whole, and a die must never be given a package figure to fill that slot.",
                             "$ref": "#/$defs/electricalBase"
                         },
                         "thermal": {
@@ -249,7 +286,7 @@
         },
         "electricalBase": {
             "title": "mosfetElectricalBase",
-            "description": "MOSFET electrical characteristics — every field is relevant to MOSFETs. This base requires the four figures every MOSFET datasheet prints for a single device; the package-level continuousDrainCurrent requirement is added by 'electrical' on top of it. A DIE inside a multi-die package uses this base directly, because a continuous drain current is a package rating and several vendors publish it only per package (TI SLPS666 prints one package operating current and one pulsed I_DM for both die) — requiring it per die would make the faithful record unwritable. Drain-current and dissipation ratings stated at an ambient temperature (board-mounted) live in ambientRatings, never in the case-referred continuousDrainCurrent / powerDissipation.",
+            "description": "MOSFET electrical characteristics — every field is relevant to MOSFETs. This base requires the two figures every MOSFET datasheet prints (V_DS, R_DS(on)); V_GS(th) and Q_g are required by gateCharacteristicsRequired for every part with a gate pin (every part but those with part.gateInterface 'integratedDriver', and every module switch position); the package-level continuousDrainCurrent requirement is added by 'electrical' on top of it. A DIE inside a multi-die package uses this base directly, because a continuous drain current is a package rating and several vendors publish it only per package (TI SLPS666 prints one package operating current and one pulsed I_DM for both die) — requiring it per die would make the faithful record unwritable. Drain-current and dissipation ratings stated at an ambient temperature (board-mounted) live in ambientRatings, never in the case-referred continuousDrainCurrent / powerDissipation.",
             "type": "object",
             "additionalProperties": false,
             "dependentRequired": {
@@ -289,7 +326,7 @@
                 },
                 "gateSourceVoltageMax": {
                     "type": "number",
-                    "description": "V_GS max in Volts"
+                    "description": "V_GS max in Volts. Not for an integratedDriver part (part.gateInterface): it has no gate pin, and its IN abs max is not a V_GS max."
                 },
                 "continuousDrainCurrent": {
                     "type": "number",
@@ -326,7 +363,7 @@
                 },
                 "onResistanceVgs": {
                     "type": "number",
-                    "description": "V_GS for R_DS(on) spec in Volts"
+                    "description": "V_GS for R_DS(on) spec in Volts. Not for an integratedDriver part (part.gateInterface), whose R_DS(on) is printed at a logic-input level (VIN = 5 V is not a V_GS)."
                 },
                 "onResistanceId": {
                     "type": "number",
@@ -334,7 +371,7 @@
                 },
                 "gateThresholdVoltage": {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
-                    "description": "V_GS(th) in Volts"
+                    "description": "V_GS(th) in Volts. With part.gateInterface 'integratedDriver', only a V_GS(th) the sheet prints for the internal FET; a logic-input threshold (V_IT+, V_IH) is never written here."
                 },
                 "inputCapacitance": {
                     "type": "number",
@@ -447,7 +484,12 @@
             },
             "required": [
                 "drainSourceVoltage",
-                "onResistance",
+                "onResistance"
+            ]
+        },
+        "gateCharacteristicsRequired": {
+            "description": "The gate figures a MOSFET with a gate pin always prints. Applied to the package-level electrical block and to every die of a part without part.gateInterface 'integratedDriver', and (through electrical) to every MOSFET module switch position.",
+            "required": [
                 "gateThresholdVoltage",
                 "totalGateCharge"
             ]
@@ -476,10 +518,13 @@
         },
         "electrical": {
             "title": "mosfetElectrical",
-            "description": "MOSFET electrical characteristics of a single-die part, or of one switch position of a module: the shared base plus a package-level continuous drain current rating, which a whole part always states - either case-referred (continuousDrainCurrent, T_C = 25 C) or, for a part whose datasheet rates it only at an ambient temperature, at least one ambientRatings point carrying continuousDrainCurrent. A part printing a T_C rating is unchanged: the same five required fields.",
+            "description": "MOSFET electrical characteristics of a single-die part, or of one switch position of a module: the shared base plus a package-level continuous drain current rating, which a whole part always states - either case-referred (continuousDrainCurrent, T_C = 25 C) or, for a part whose datasheet rates it only at an ambient temperature, at least one ambientRatings point carrying continuousDrainCurrent. A part printing a T_C rating is unchanged: the same five required fields (V_GS(th) and Q_g through gateCharacteristicsRequired).",
             "allOf": [
                 {
                     "$ref": "#/$defs/electricalBase"
+                },
+                {
+                    "$ref": "#/$defs/gateCharacteristicsRequired"
                 },
                 {
                     "$comment": "A whole part always rates its continuous drain current. A T_C rating is required exactly as before UNLESS the part carries an ambient point with I_D (a T_A-only part). if/else rather than anyOf so a part with neither still fails with \"'continuousDrainCurrent' is a required property\". An ambientRatings block holding only P_D or R_th(j-a) does not stand in for a current rating.",

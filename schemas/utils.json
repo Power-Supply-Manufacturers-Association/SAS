@@ -68,6 +68,14 @@
                         "integratedTemperatureSensor": {
                             "type": "boolean",
                             "description": "True when the die carries an on-chip temperature sensor brought out to its own pin(s) (e.g. a sense diode or sense terminal), as stated by the datasheet. False only when the datasheet positively states none. Absent = not stated. Never inferred from the part number. MOSFET only: every other device file forbids it."
+                        },
+                        "gateInterface": {
+                            "type": "string",
+                            "enum": [
+                                "externalGate",
+                                "integratedDriver"
+                            ],
+                            "description": "How the switch is commanded. 'externalGate' = the FET's gate is a pin of the part, driven by an external driver (every discrete MOSFET). 'integratedDriver' = the gate driver is inside the package and the part is commanded through a logic input pin (IN, INL / INH, HI / LI); the internal gate is not a pin (TI LMG3624 SLUSFB7C p1, p7: IN thresholds 1.7-2.45 V; LMG3100R017 SLUSF82C p1). With 'integratedDriver', gateThresholdVoltage and totalGateCharge are not required and are written only when the sheet prints them for the internal FET (LMG3100R017 SLUSF82C p5: Q_g 20 nC at V_GS = 5 V); a logic-input threshold is never a gateThresholdVoltage. Absent = an external gate (the meaning of every record written before this field). Never inferred from the part number. MOSFET only: every other device file forbids it."
                         }
                     },
                     "additionalProperties": false,
