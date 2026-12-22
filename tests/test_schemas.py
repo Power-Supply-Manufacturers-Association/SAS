@@ -2195,3 +2195,34 @@ def test_rf_design_requirements_structure_anchor(sas_validator, mosfet_doc):
 def test_rf_design_requirements_fields_are_rf_only(sas_validator, mosfet_doc):
     doc = _rf_with_requirements(mosfet_doc, {"deviceType": "jfet", "minimumOutputPower": 100})
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# mosfet part.integratedTemperatureSensor (Alf 2026-12-22, Qarlos r49 #34): MOSFET only
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("value", [True, False])
+def test_mosfet_integrated_temperature_sensor_boolean(sas_validator, mosfet_doc, value):
+    mosfet_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["integratedTemperatureSensor"] = value
+    assert_valid(sas_validator, mosfet_doc)
+
+
+def test_mosfet_integrated_temperature_sensor_not_a_string(sas_validator, mosfet_doc):
+    mosfet_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["integratedTemperatureSensor"] = "yes"
+    assert_invalid(sas_validator, mosfet_doc)
+
+
+@pytest.mark.parametrize("device, example", [
+    ("diode", "02_diode_stps30l60ct.json"), ("module", "03_module_ff2mr12w3m1h.json"),
+    ("thyristor", "08_thyristor_scr_bt151_500r.json"), ("optocoupler", "11_optocoupler_vo617a_3.json"),
+    ("jfet", "12_jfet_jfe150.json")])
+def test_integrated_temperature_sensor_rejected_on_other_devices(sas_validator, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    doc[device]["manufacturerInfo"]["datasheetInfo"]["part"]["integratedTemperatureSensor"] = True
+    assert_invalid(sas_validator, doc)
+
+
+def test_integrated_temperature_sensor_rejected_on_igbt_and_bjt(sas_validator):
+    assert_invalid(sas_validator, _igbt(integratedTemperatureSensor=True))
+    assert_invalid(sas_validator, _bjt(integratedTemperatureSensor=True))

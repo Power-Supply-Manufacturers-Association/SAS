@@ -135,6 +135,9 @@
                                 "antiParallelDiode": {
                                     "not": {}
                                 },
+                                "integratedTemperatureSensor": {
+                                    "not": {}
+                                },
                                 "isolatedPackage": {
                                     "not": {}
                                 },

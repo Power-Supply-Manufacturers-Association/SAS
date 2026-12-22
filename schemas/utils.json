@@ -64,6 +64,10 @@
                         "isolationVoltage": {
                             "type": "number",
                             "description": "Isolation test voltage between the isolated tab or backside and the terminals, RMS for 1 minute, in Volts, as stated by the datasheet. Meaningful together with isolatedPackage. Absent = not stated. IGBT only: every other device file forbids it."
+                        },
+                        "integratedTemperatureSensor": {
+                            "type": "boolean",
+                            "description": "True when the die carries an on-chip temperature sensor brought out to its own pin(s) (e.g. a sense diode or sense terminal), as stated by the datasheet. False only when the datasheet positively states none. Absent = not stated. Never inferred from the part number. MOSFET only: every other device file forbids it."
                         }
                     },
                     "additionalProperties": false,
