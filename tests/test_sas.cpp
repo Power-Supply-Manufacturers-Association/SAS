@@ -1581,3 +1581,43 @@ TEST_CASE("SAS ideal mosfet takes its stated design values; one stating none is 
         "inputs": { "designRequirements": { "deviceType": "mosfet", "onResistance": 0.02, "gateThresholdVoltage": 4.0 } } })");
     CHECK(emits(SAS::sas_to_cias(part, ideal, kCard, "Q1"), "SW(Vt=3 Vh=0.5 Ron=0.07 Roff=1e6)"));
 }
+
+// Ruling 216 (2026-12-22, ABT #3049): an integrated-driver MOSFET (SAS part.gateInterface 'integratedDriver') has no
+// gate pin. The drain/gate/source leaf is a gate-driven switch, so every fidelity refuses it with the typed reason
+// IntegratedDriverNoGate naming part.gateInterface, before any gate field is read (the record, TI LMG3624 as SAS
+// example 22 stores it, prints no V_GS(th)). 'externalGate' keeps the previous behaviour; an unknown value is
+// InvalidValue.
+TEST_CASE("SAS integratedDriver MOSFET (LMG3624) refuses with IntegratedDriverNoGate at every fidelity",
+          "[sas][mosfet][gateInterface][ruling216]") {
+    using R = SAS::SasErrorReason;
+    const json lmg = json::parse(R"J({ "semiconductor": { "mosfet": { "manufacturerInfo": {
+        "name": "Texas Instruments", "reference": "LMG3624", "datasheetUrl": "https://www.ti.com/lit/ds/symlink/lmg3624.pdf",
+        "datasheetInfo": {
+          "part": { "partNumber": "LMG3624", "technology": "GaN", "subType": "nChannel", "case": "VQFN-38 (REQ)",
+                    "gateInterface": "integratedDriver" },
+          "electrical": { "drainSourceVoltage": 700, "onResistance": 0.155, "onResistanceId": 3,
+                          "outputCapacitance": 2.9e-11, "capacitanceMeasurementVds": 400, "outputCharge": 2e-08 } } } } } })J");
+    for (const auto origin : {Fidelity::Origin::REQUIREMENTS, Fidelity::Origin::DATASHEET}) {
+        auto e = expect_sas_error([&] { SAS::sas_to_cias(lmg, Fidelity(origin), kCard, "Q1"); });
+        CHECK(e.reason() == R::IntegratedDriverNoGate);
+        CHECK(e.fields() == std::vector<std::string>{"manufacturerInfo.datasheetInfo.part.gateInterface"});
+    }
+    CHECK(refusal([&] { SAS::sas_to_cias(lmg, Fidelity(Fidelity::Origin::DATASHEET, true), kCard, "Q1"); })
+          == R::IntegratedDriverNoGate);
+
+    // A value the schema does not define is not silently read as either interface.
+    json odd = lmg;
+    odd["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["gateInterface"] = "cascode";
+    CHECK(refusal([&] { SAS::sas_to_cias(odd, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard, "Q1"); })
+          == R::InvalidValue);
+
+    // Control: the same record as an external-gate part with its V_GS(th) lowers at REQUIREMENTS as before.
+    json ext = lmg;
+    auto& ds = ext["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"];
+    ds["part"]["gateInterface"] = "externalGate";
+    ds["electrical"]["gateThresholdVoltage"] = json{{"nominal", 1.7}};
+    ds["electrical"]["totalGateCharge"] = 6e-9;
+    ds["electrical"]["continuousDrainCurrent"] = 10;
+    CHECK(emits(SAS::sas_to_cias(ext, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard, "Q1"),
+                "SW(Vt=1.7 Vh=0.5 Ron=0.155 Roff=1e6)"));
+}

@@ -722,8 +722,30 @@ json printed_gate_drain_atom(const PrintedMosfetModel& m, CossModel model) {
     return make_pwl_charge_atom(vq);
 }
 
+// Ruling 216 (2026-12-22): a MOSFET whose datasheetInfo.part.gateInterface is 'integratedDriver' has its gate driver
+// inside the package and no gate pin; the drain/gate/source leaf (a gate-driven switch, V_GS(th) against the gate
+// net) cannot represent it. Refused with IntegratedDriverNoGate before any gate field is read. A value other than
+// the two the schema defines is refused with InvalidValue; an absent value is an external gate (the schema's rule).
+void refuse_integrated_driver(const json& dev, const std::string& name) {
+    if (!dev.is_object() || !dev.contains("manufacturerInfo")) return;   // a seed: no part, no gateInterface
+    const json& mi = dev.at("manufacturerInfo");
+    if (!mi.is_object() || !mi.contains("datasheetInfo") || !mi.at("datasheetInfo").is_object()) return;
+    const json& ds = mi.at("datasheetInfo");
+    if (!ds.contains("part") || !ds.at("part").is_object() || !ds.at("part").contains("gateInterface")) return;
+    const std::string f = "manufacturerInfo.datasheetInfo.part.gateInterface";
+    const json& gi = ds.at("part").at("gateInterface");
+    if (gi == "integratedDriver")
+        fail(SasErrorReason::IntegratedDriverNoGate, {f},
+             "mosfet '" + name + "' has an integrated gate driver (part.gateInterface 'integratedDriver'): it has no "
+             "gate pin, so no gate-driven switch can be stamped; simulate it through the CTAS power stage");
+    if (gi != "externalGate")
+        fail(SasErrorReason::InvalidValue, {f}, "mosfet '" + name + "' part.gateInterface " + gi.dump() +
+             " is neither 'externalGate' nor 'integratedDriver'");
+}
+
 json mosfet_leaf(const json& peas, const PEAS::Fidelity& fidelity, const SasLoweringRequest& rq,
                  const std::string& name, SasLowering& out) {
+    refuse_integrated_driver(peas.at("semiconductor").at("mosfet"), name);
     json switchAtom;
     std::optional<std::pair<json, json>> parasitics;   // (Coss, Dbody) atoms of a real part
     std::optional<json> gateDrainAtom;                  // MOSFET_PRINTED_VALUES: the Cgd atom (the Dbody atom goes)

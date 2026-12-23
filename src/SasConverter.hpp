@@ -173,8 +173,13 @@ enum class SasErrorReason {
     // Decision 1 of 2026-12-08 evening (continuous Coss)
     CossModelNotStated,                  // a DATASHEET MOSFET with a Coss curve, lowered with a request that states
                                          // no Coss model (fields() = {"cossModel"})
-    CossCapacitanceNotPositive           // PIECEWISE_LINEAR_CAPACITANCE needs C > 0 at every curve point (the PEAS
+    CossCapacitanceNotPositive,          // PIECEWISE_LINEAR_CAPACITANCE needs C > 0 at every curve point (the PEAS
                                          // atom's capacitance is > 0); the curve has a zero capacitance
+    // Ruling 216 (2026-12-22): SAS mosfet part.gateInterface
+    IntegratedDriverNoGate               // the record's part.gateInterface is 'integratedDriver': the gate driver is
+                                         // inside the package and the part has no gate pin, so no gate-driven switch
+                                         // can be stamped (fields() = {"manufacturerInfo.datasheetInfo.part.
+                                         // gateInterface"}); such a part is simulated through the CTAS power stage
 };
 
 // ── What a DATASHEET lowering decided, as data the caller reads (never a message) ─────────────────────
