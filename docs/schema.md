@@ -474,14 +474,14 @@ counts as case-referred.
 | `internalGateResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Ohm | R_G(int) -- the device's own gate resistance (typical in `nominal`, min/max as printed); never an external or recommended gate resistor. An object, never a bare number |
 | `internalGateResistanceFrequency` | number > 0 | No | Hz | Measurement frequency of `internalGateResistance` (`f = 1 MHz` is 1e6). Requires `internalGateResistance`. Absent = not printed |
 | `outputCharge` | number | No | C | Q_oss -- output charge |
-| `turnOnDelay` | number | No | s | t_d(on) -- turn-on delay time |
-| `riseTime` | number | No | s | t_r -- rise time |
-| `turnOffDelay` | number | No | s | t_d(off) -- turn-off delay time |
-| `fallTime` | number | No | s | t_f -- fall time |
+| `turnOnDelay` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_d(on) -- turn-on delay time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
+| `riseTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_r -- rise time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
+| `turnOffDelay` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_d(off) -- turn-off delay time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
+| `fallTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_f -- fall time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). TI LMG3422R030 (SNOSDA7G p9) prints t_f 21 ns in the MAX column only: `{"maximum": 2.1e-8}` |
 | `bodyDiodeForwardVoltage` | number or [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage. A plain number is the TYPICAL value; the object carries typical in `nominal` and the printed `minimum`/`maximum`. A sheet printing only a maximum is `{"maximum": x}`, never a plain number. Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
 | `bodyDiodeForwardVoltageTestConditions` | [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions) | No | — | Test conditions of `bodyDiodeForwardVoltage`. Requires `bodyDiodeForwardVoltage` |
 | `bodyDiodeContinuousCurrent` | number | No | A | I_S -- body diode continuous current |
-| `reverseRecoveryTime` | number | No | s | t_rr -- body diode reverse recovery time |
+| `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_rr -- body diode reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
 | `reverseRecoveryCharge` | number | No | C | Q_rr -- body diode reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | No | — | Test conditions of the body diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them |
 | `figureOfMerit` | number | No | Ohm*C | R_DS(on) x Q_g |
@@ -493,6 +493,17 @@ counts as case-referred.
 Its `dependentSchemas` makes `reverseRecoveryTestConditions` legal only beside
 `reverseRecoveryCharge` or `reverseRecoveryTime`. The reverse is not enforced: a value without
 its conditions stays valid and means the record does not state them.
+
+**Switching and recovery times.** `turnOnDelay`, `riseTime`, `turnOffDelay`, `fallTime` and the body-diode
+`reverseRecoveryTime` (in the package `electrical`, in every `dies[].electrical` and in module switch positions,
+which `$ref` the mosfet electrical block), the diode `reverseRecoveryTime` and the thyristor
+`gateControlledTurnOnTime` / `circuitCommutatedTurnOffTime` are PEAS `dimensionWithTolerance` objects, never bare
+numbers (Alf ruling 218, 2026-12-23). The printed typical goes in `nominal`; printed minimum / maximum go in
+`minimum` / `maximum`; a value the sheet prints only in its MAX column is `{"maximum": x}` alone, never a `nominal`.
+An unqualified value (the sheet does not say which column) goes in `nominal`. Every value stored before the change
+was migrated to `{"nominal": x}`, which keeps its earlier meaning (typical). Readers collapse the object with
+`resolve_dimensional_values` (PEAS `DimensionJson.hpp`), never by reading a key. The schema cannot bound the
+members of a `dimensionWithTolerance`, so the old thyristor `exclusiveMinimum: 0` is now a Blade Runner check.
 
 **Body-diode forward voltage: form and sign.** `bodyDiodeForwardVoltage` is either a plain number
 (the typical value, the original form; every existing record keeps it) or a PEAS
@@ -688,7 +699,7 @@ enforced by conditionals in the diode `datasheetInfo` (next section).
 | `forwardVoltage` | number | V | V_F -- forward voltage drop |
 | `forwardVoltageAt` | number | A | I_F at which V_F is specified |
 | `reverseLeakageCurrent` | number | A | I_R -- reverse leakage current |
-| `reverseRecoveryTime` | number | s | t_rr -- reverse recovery time |
+| `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | s | t_rr -- reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). Small-signal and fast diodes mostly print a maximum only (Nexperia 1N4148W: t_rr 4 ns max = `{"maximum": 4e-9}`) |
 | `reverseRecoveryCharge` | number | C | Q_rr -- reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | — | Test conditions of this diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them (`dependentSchemas`) |
 | `junctionCapacitance` | number | F | C_j -- junction capacitance |
@@ -1011,8 +1022,8 @@ the same quantities as Bourns V(BO) / I(BO) and map to `breakoverVoltage` / `bre
 | `onStateVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V_T (V_TM), in V, at onStateVoltageCurrent. |
 | `onStateVoltageCurrent` | number | No | On-state current at which onStateVoltage is specified, in A. (exclusiveMinimum 0) |
 | `offStateCurrent` | array of [offStateCurrent](#thyristoroffstatecurrent) | No | Leakage at each printed condition (see thyristorOffStateCurrent). (minItems 1) |
-| `gateControlledTurnOnTime` | number | No | t_gt, in s (typical as printed). (exclusiveMinimum 0) |
-| `circuitCommutatedTurnOffTime` | number | No | t_q, in s (typical as printed). (exclusiveMinimum 0) |
+| `gateControlledTurnOnTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_gt, in s; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). Every printed bound is > 0 (checked by Blade Runner, not by the schema) |
+| `circuitCommutatedTurnOffTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_q, in s; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). Every printed bound is > 0 (checked by Blade Runner, not by the schema) |
 | `isolationVoltage` | number | No | Isolation test voltage V_isol between the insulated mounting tab / heatsink and the terminals of an isolated-tab package, RMS at 50/60 Hz, in V - the same quantity and name as module.json isolationVoltage. Present only on an isolated-tab part. (exclusiveMinimum 0) |
 | `isolationCapacitance` | number | No | C_isol between the terminals and the external heatsink of an isolated-tab package, in F. (exclusiveMinimum 0) |
 | `breakoverVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V_(BO) (Littelfuse V_S) at the slow ramp of breakoverVoltageRampRate, in V (magnitude). |

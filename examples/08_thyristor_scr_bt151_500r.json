@@ -77,8 +77,12 @@
               "temperature": 125
             }
           ],
-          "gateControlledTurnOnTime": 2e-06,
-          "circuitCommutatedTurnOffTime": 7e-05
+          "gateControlledTurnOnTime": {
+            "nominal": 2e-06
+          },
+          "circuitCommutatedTurnOffTime": {
+            "nominal": 7e-05
+          }
         },
         "thermal": {
           "thermalResistanceJunctionCase": 1.3,

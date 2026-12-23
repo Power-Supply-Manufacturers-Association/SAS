@@ -20,8 +20,12 @@
           "outputCapacitance": 2.9e-11,
           "capacitanceMeasurementVds": 400,
           "outputCharge": 2.0e-08,
-          "turnOffDelay": 3.2e-08,
-          "fallTime": 2.2e-08,
+          "turnOffDelay": {
+            "nominal": 3.2e-08
+          },
+          "fallTime": {
+            "nominal": 2.2e-08
+          },
           "reverseRecoveryCharge": 0
         },
         "thermal": {

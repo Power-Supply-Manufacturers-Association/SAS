@@ -1647,7 +1647,7 @@ def _rr_diode(doc, conditions, *, qrr=True, trr=False):
     if qrr:
         el["reverseRecoveryCharge"] = 2.0e-8
     if trr:
-        el["reverseRecoveryTime"] = 3.5e-8
+        el["reverseRecoveryTime"] = {"nominal": 3.5e-8}
     el["reverseRecoveryTestConditions"] = conditions
     return doc
 
@@ -2316,3 +2316,87 @@ def test_gate_interface_rejected_on_igbt_and_bjt(sas_validator):
     assert_valid(sas_validator, _bjt())
     assert_invalid(sas_validator, _igbt(gateInterface="integratedDriver"))
     assert_invalid(sas_validator, _bjt(gateInterface="integratedDriver"))
+
+
+# ---------------------------------------------------------------------------
+# Switching and recovery times as PEAS dimensionWithTolerance (Alf ruling 218, 2026-12-23)
+# mosfet td(on)/tr/td(off)/tf + body-diode t_rr (package, dies[], module switch positions),
+# diode t_rr, thyristor t_gt/t_q: typical in nominal, a MAX-column-only value as {"maximum": x}.
+# ---------------------------------------------------------------------------
+
+SWITCHING_FIELDS_MOSFET = ("turnOnDelay", "riseTime", "turnOffDelay", "fallTime", "reverseRecoveryTime")
+THYRISTOR_TIME_FIELDS = ("gateControlledTurnOnTime", "circuitCommutatedTurnOffTime")
+
+
+def _thyristor_electrical(doc):
+    return doc["thyristor"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+
+
+def test_every_example_validates(sas_validator):
+    names = sorted(p.name for p in EXAMPLES_DIR.glob("*.json"))
+    assert len(names) >= 24
+    for name in names:
+        assert_valid(sas_validator, _ex(name))
+
+
+def test_max_only_fall_time_example_lmg3422r030(sas_validator):
+    doc = _ex("24_mosfet_gan_switching_times_lmg3422r030.json")
+    assert _mosfet_di(doc)["electrical"]["fallTime"] == {"maximum": 2.1e-8}
+    assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("field", SWITCHING_FIELDS_MOSFET)
+def test_mosfet_time_accepts_max_only_and_min_typ_max(sas_validator, mosfet_doc, field):
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    el[field] = {"maximum": 2.1e-8}
+    assert_valid(sas_validator, mosfet_doc)
+    el[field] = {"minimum": 1e-8, "nominal": 2e-8, "maximum": 3e-8}
+    assert_valid(sas_validator, mosfet_doc)
+
+
+@pytest.mark.parametrize("field", SWITCHING_FIELDS_MOSFET)
+def test_mosfet_time_rejects_bare_number_empty_and_extra_key(sas_validator, mosfet_doc, field):
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    for bad in (2.1e-8, {}, {"nominal": 2e-8, "typical": 2e-8}):
+        el[field] = bad
+        assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_die_time_is_a_dimension(sas_validator, multi_die_doc):
+    el = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["electrical"]
+    assert el["turnOnDelay"] == {"nominal": 4.5e-09}
+    assert_valid(sas_validator, multi_die_doc)
+    el["turnOnDelay"] = 4.5e-09
+    assert_invalid(sas_validator, multi_die_doc)
+
+
+def test_module_switch_time_is_a_dimension(sas_validator, module_doc):
+    sw = _module_electrical(module_doc)["switch"]
+    assert sw["fallTime"] == {"nominal": 3.22e-08}
+    sw["fallTime"] = {"maximum": 4e-08}
+    assert_valid(sas_validator, module_doc)
+    sw["fallTime"] = 3.22e-08
+    assert_invalid(sas_validator, module_doc)
+
+
+def test_diode_trr_dimension(sas_validator, diode_doc):
+    el = _diode_di(diode_doc)["electrical"]
+    for good in ({"maximum": 4e-9}, {"minimum": 1e-9, "nominal": 2e-9, "maximum": 4e-9}, {"nominal": 3.5e-8}):
+        el["reverseRecoveryTime"] = good
+        assert_valid(sas_validator, diode_doc)
+    for bad in (4e-9, {}, {"maximum": 4e-9, "typical": 2e-9}):
+        el["reverseRecoveryTime"] = bad
+        assert_invalid(sas_validator, diode_doc)
+
+
+@pytest.mark.parametrize("field", THYRISTOR_TIME_FIELDS)
+def test_thyristor_times_dimension(sas_validator, field):
+    doc = _ex("08_thyristor_scr_bt151_500r.json")
+    el = _thyristor_electrical(doc)
+    assert isinstance(el[field], dict) and "nominal" in el[field]
+    assert_valid(sas_validator, doc)
+    el[field] = {"maximum": 1e-4}
+    assert_valid(sas_validator, doc)
+    for bad in (7e-5, {}, {"maximum": 1e-4, "typical": 7e-5}):
+        el[field] = bad
+        assert_invalid(sas_validator, doc)

@@ -560,14 +560,12 @@
                     }
                 },
                 "gateControlledTurnOnTime": {
-                    "description": "t_gt, in s (typical as printed).",
-                    "type": "number",
-                    "exclusiveMinimum": 0
+                    "description": "t_gt. In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key. Every printed bound is > 0 (checked outside the schema).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "circuitCommutatedTurnOffTime": {
-                    "description": "t_q, in s (typical as printed).",
-                    "type": "number",
-                    "exclusiveMinimum": 0
+                    "description": "t_q. In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key. Every printed bound is > 0 (checked outside the schema).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "isolationVoltage": {
                     "description": "Isolation test voltage V_isol between the insulated mounting tab / heatsink and the terminals of an isolated-tab package, RMS at 50/60 Hz, in V - the same quantity and name as module.json isolationVoltage. Present only on an isolated-tab part.",

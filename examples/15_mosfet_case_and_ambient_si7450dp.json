@@ -73,12 +73,22 @@
           "totalGateCharge": 3.4e-08,
           "gateSourceCharge": 7.5e-09,
           "gateDrainCharge": 1.2e-08,
-          "turnOnDelay": 1.4e-08,
-          "riseTime": 2e-08,
-          "turnOffDelay": 3.2e-08,
-          "fallTime": 2.5e-08,
+          "turnOnDelay": {
+            "nominal": 1.4e-08
+          },
+          "riseTime": {
+            "nominal": 2e-08
+          },
+          "turnOffDelay": {
+            "nominal": 3.2e-08
+          },
+          "fallTime": {
+            "nominal": 2.5e-08
+          },
           "bodyDiodeForwardVoltage": 0.75,
-          "reverseRecoveryTime": 7e-08
+          "reverseRecoveryTime": {
+            "nominal": 7e-08
+          }
         },
         "thermal": {
           "thermalResistanceJunctionCase": 1.8,

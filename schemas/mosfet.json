@@ -431,20 +431,20 @@
                     "description": "Q_oss in Coulombs"
                 },
                 "turnOnDelay": {
-                    "type": "number",
-                    "description": "t_d(on) in seconds"
+                    "description": "Turn-on delay time t_d(on). In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "riseTime": {
-                    "type": "number",
-                    "description": "t_r in seconds"
+                    "description": "Rise time t_r. In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "turnOffDelay": {
-                    "type": "number",
-                    "description": "t_d(off) in seconds"
+                    "description": "Turn-off delay time t_d(off). In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "fallTime": {
-                    "type": "number",
-                    "description": "t_f in seconds"
+                    "description": "Fall time t_f (TI LMG3422R030 SNOSDA7G p9: 21 ns printed in the MAX column only, so {\"maximum\": 2.1e-8}). In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "bodyDiodeForwardVoltage": {
                     "description": "Body-diode forward voltage V_SD (also printed V_F, V_DS(f)), in V, at bodyDiodeForwardVoltageTestConditions. Either a plain number, which is the TYPICAL value (the original form, unchanged), or a PEAS dimensionWithTolerance with the typical in nominal and the printed minimum/maximum. A datasheet printing only a maximum is written {\"maximum\": x}, never as a plain number. Sign: V_SD is the source-to-drain voltage V_S - V_D of the conducting body diode, so it is positive for an n-channel part and negative for a p-channel part (as Vishay, AOS and TI print it); a p-channel datasheet that prints the magnitude only is stored negated. In the object form the bounds keep numeric order (minimum <= nominal <= maximum), the same as gateThresholdVoltage: a p-channel row printed 'typ -0.85, max -1.2' is {\"nominal\": -0.85, \"minimum\": -1.2}.",
@@ -466,8 +466,8 @@
                     "description": "I_S in Amperes"
                 },
                 "reverseRecoveryTime": {
-                    "type": "number",
-                    "description": "t_rr in seconds"
+                    "description": "Body-diode reverse-recovery time t_rr, at reverseRecoveryTestConditions. In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "reverseRecoveryCharge": {
                     "type": "number",

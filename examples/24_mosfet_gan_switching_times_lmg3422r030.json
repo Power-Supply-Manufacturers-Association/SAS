@@ -1,0 +1,47 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Texas Instruments",
+      "reference": "LMG3422R030",
+      "datasheetUrl": "https://www.ti.com/lit/ds/symlink/lmg3422r030.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "LMG3422R030",
+          "technology": "GaN",
+          "subType": "nChannel",
+          "case": "VQFN-54 (RQZ)",
+          "description": "600-V 30-mOhm GaN FET with integrated driver and protection (SNOSDA7G). Switching times from section 5.6 (VBUS 400 V, LHB current 10 A): td(on), tr and td(off) print TYP and MAX, tf prints 21 ns in the MAX column only",
+          "gateInterface": "integratedDriver"
+        },
+        "electrical": {
+          "drainSourceVoltage": 650,
+          "onResistance": 0.026,
+          "outputCapacitance": 1.6e-10,
+          "capacitanceMeasurementVds": 400,
+          "outputCharge": 1.4e-07,
+          "turnOnDelay": {
+            "nominal": 3.2e-08,
+            "maximum": 5.2e-08
+          },
+          "riseTime": {
+            "nominal": 2.5e-09,
+            "maximum": 4e-09
+          },
+          "turnOffDelay": {
+            "nominal": 4.4e-08,
+            "maximum": 6.5e-08
+          },
+          "fallTime": {
+            "maximum": 2.1e-08
+          },
+          "reverseRecoveryCharge": 0
+        },
+        "thermal": {
+          "thermalResistanceJunctionCase": 0.89,
+          "junctionTemperatureMax": 150,
+          "junctionTemperatureMin": -40
+        }
+      }
+    }
+  }
+}

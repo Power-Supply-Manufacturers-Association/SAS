@@ -764,8 +764,8 @@
                     "description": "I_R in Amperes"
                 },
                 "reverseRecoveryTime": {
-                    "type": "number",
-                    "description": "t_rr in seconds"
+                    "description": "Reverse-recovery time t_rr, at reverseRecoveryTestConditions (small-signal and fast diodes mostly print a maximum only: Nexperia 1N4148W t_rr 4 ns max). In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "reverseRecoveryCharge": {
                     "type": "number",
