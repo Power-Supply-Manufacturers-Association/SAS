@@ -118,7 +118,7 @@
           "isolationCapacitance": 1e-11
         },
         "thermal": {
-          "thermalResistanceJunctionAmbient": 60,
+          "thermalResistanceJunctionAmbient": {"nominal": 60},
           "junctionTemperatureMax": 150
         },
         "mechanical": {

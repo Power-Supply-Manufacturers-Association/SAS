@@ -1,0 +1,94 @@
+{
+  "inputs": {
+    "operatingPoints": [
+      {
+        "name": "nominal",
+        "conditions": {
+          "ambientTemperature": 25
+        },
+        "excitationsPerPort": [
+          {
+            "port": "anode",
+            "excitation": {
+              "frequency": 100000,
+              "voltage": {
+                "processed": {
+                  "label": "rectangular",
+                  "peak": 800,
+                  "offset": 0
+                }
+              },
+              "current": {
+                "processed": {
+                  "label": "rectangular",
+                  "peak": 20,
+                  "offset": 10
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "designRequirements": {
+      "name": "1200 V PFC boost diode",
+      "deviceType": "diode",
+      "ratedReverseVoltage": 1200,
+      "ratedForwardCurrent": 20,
+      "allowedTechnologies": [
+        "SiC"
+      ]
+    }
+  },
+  "diode": {
+    "manufacturerInfo": {
+      "name": "Wolfspeed",
+      "reference": "C4D40120D",
+      "status": "production",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "C4D40120D",
+          "series": "C4D",
+          "technology": "SiC",
+          "subType": "sicSchottky",
+          "case": "TO-247-3",
+          "dieConfiguration": "dual",
+          "internalConnection": "commonCathode"
+        },
+        "electrical": {
+          "numberOfElements": 2,
+          "reverseVoltage": 1200,
+          "forwardCurrent": 20,
+          "surgeCurrent": 130,
+          "surgeCurrentDuration": 0.01,
+          "surgeCurrentShape": "halfSine",
+          "forwardVoltage": {"nominal": 1.5, "maximum": 1.8},
+          "forwardVoltageAt": 20,
+          "forwardVoltageJunctionTemperature": 25,
+          "reverseLeakageCurrent": {"nominal": 3.5e-05, "maximum": 0.0002},
+          "reverseLeakageCurrentVoltage": 1200,
+          "reverseLeakageCurrentJunctionTemperature": 25,
+          "junctionCapacitance": 2.042e-09,
+          "junctionCapacitanceVr": 0,
+          "powerDissipation": 266
+        },
+        "thermal": {
+          "thermalResistanceJunctionCase": {"nominal": 0.57},
+          "junctionTemperatureMax": 175,
+          "junctionTemperatureMin": -55,
+          "storageTemperature": {
+            "minimum": -55,
+            "maximum": 135
+          }
+        },
+        "mechanical": {
+          "assemblyType": "tht",
+          "case": "TO-247-3"
+        }
+      }
+    }
+  },
+  "outputs": [
+    {}
+  ]
+}

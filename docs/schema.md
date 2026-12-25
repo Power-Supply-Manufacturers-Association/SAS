@@ -326,12 +326,13 @@ Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `
 
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
-| `thermalResistanceJunctionCase` | number | No | K/W | R_th(j-c) -- junction to case |
-| `thermalResistanceJunctionAmbient` | number | No | K/W | R_th(j-a) -- junction to ambient |
-| `thermalResistanceCaseSink` | number | No | K/W | R_th(c-s) -- case to heatsink |
+| `thermalResistanceJunctionCase` | [dimensionWithTolerance](#dimensionwithtolerance) | No | K/W | R_th(j-c) -- junction to case; typical in `nominal`, printed max in `maximum`, a MAX-only value `{"maximum": x}` (see "Forward voltage, leakage, thermal resistances") |
+| `thermalResistanceJunctionAmbient` | [dimensionWithTolerance](#dimensionwithtolerance) | No | K/W | R_th(j-a) -- junction to ambient |
+| `thermalResistanceCaseSink` | [dimensionWithTolerance](#dimensionwithtolerance) | No | K/W | R_th(c-s) -- case to heatsink |
 | `junctionTemperatureMax` | number | No | Celsius | Maximum operating junction temperature |
 | `junctionTemperatureMin` | number | No | Celsius | Minimum operating junction temperature |
-| `thermalResistanceJunctionSolderPoint` | number | No | K/W | R_th(j-s) -- junction to solder point (LED sheets print R_thJS) |
+| `thermalResistanceJunctionSolderPoint` | [dimensionWithTolerance](#dimensionwithtolerance) | No | K/W | R_th(j-s) -- junction to solder point (LED sheets print R_thJS) |
+| `thermalResistanceJunctionLead` | [dimensionWithTolerance](#dimensionwithtolerance) | No | K/W | R_th(j-l) -- junction to lead, at the point the sheet names (GeneSiC GB01SLT12-214: 7.72 C/W, `{"nominal": 7.72}`). Not the solder point unless the sheet says so |
 | `operatingTemperature` | dimensionWithTolerance | No | Celsius | **Ambient** (free-air) operating range T_opr / T_amb, `minimum` / `maximum`. Not the junction range: an optocoupler printing T_opr -55..110 C and T_J max 125 C stores 110 here and 125 in `junctionTemperatureMax` |
 | `storageTemperature` | dimensionWithTolerance | No | Celsius | Non-operating storage range T_stg, `minimum` / `maximum` |
 | `fosterNetwork` | array (minItems 1) | No | -- | Foster RC ladder for transient thermal impedance, ordered from junction outward |
@@ -491,7 +492,7 @@ counts as case-referred.
 | `riseTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_r -- rise time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
 | `turnOffDelay` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_d(off) -- turn-off delay time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
 | `fallTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_f -- fall time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). TI LMG3422R030 (SNOSDA7G p9) prints t_f 21 ns in the MAX column only: `{"maximum": 2.1e-8}` |
-| `bodyDiodeForwardVoltage` | number or [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage. A plain number is the TYPICAL value; the object carries typical in `nominal` and the printed `minimum`/`maximum`. A sheet printing only a maximum is `{"maximum": x}`, never a plain number. Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
+| `bodyDiodeForwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage: typical in `nominal`, the printed `minimum`/`maximum`; a sheet printing only a maximum is `{"maximum": x}`. A bare number is refused since ruling 231 (2026-12-26). Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
 | `bodyDiodeForwardVoltageTestConditions` | [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions) | No | — | Test conditions of `bodyDiodeForwardVoltage`. Requires `bodyDiodeForwardVoltage` |
 | `bodyDiodeContinuousCurrent` | number | No | A | I_S -- body diode continuous current |
 | `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_rr -- body diode reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
@@ -518,18 +519,16 @@ was migrated to `{"nominal": x}`, which keeps its earlier meaning (typical). Rea
 `resolve_dimensional_values` (PEAS `DimensionJson.hpp`), never by reading a key. The schema cannot bound the
 members of a `dimensionWithTolerance`, so the old thyristor `exclusiveMinimum: 0` is now a Blade Runner check.
 
-**Body-diode forward voltage: form and sign.** `bodyDiodeForwardVoltage` is either a plain number
-(the typical value, the original form; every existing record keeps it) or a PEAS
-`dimensionWithTolerance`. Use the object whenever the datasheet prints a minimum or a maximum:
-`typ 0.8, max 1.2` is `{"nominal": 0.8, "maximum": 1.2}`, and a max-only row is
+**Body-diode forward voltage: form and sign.** `bodyDiodeForwardVoltage` is a PEAS
+`dimensionWithTolerance` (Alf ruling 231, 2026-12-26, retired the plain-number form; every stored
+plain number was migrated to `{"nominal": x}`, its earlier meaning). `typ 0.8, max 1.2` is `{"nominal": 0.8, "maximum": 1.2}`, and a max-only row is
 `{"maximum": 1.2}`. V_SD is the voltage V_S - V_D across the conducting body diode, so it is
 positive for an n-channel part and negative for a p-channel part, as Vishay, AOS and TI print
 it; a p-channel sheet that prints the magnitude is stored negated. Bounds keep numeric order
 (`minimum <= nominal <= maximum`), the same rule `gateThresholdVoltage` already follows for
 p-channel parts: a p-channel row printed `typ -0.85, max -1.2` is
 `{"nominal": -0.85, "minimum": -1.2}`, so the worst-case conduction drop is the bound of
-largest magnitude. Consumers collapse the value with `resolve_dimensional_values`, which also
-passes a bare number through.
+largest magnitude. Consumers collapse the value with `resolve_dimensional_values`.
 
 ### mosfetBodyDiodeForwardVoltageTestConditions
 
@@ -708,10 +707,15 @@ enforced by conditionals in the diode `datasheetInfo` (next section).
 | `reverseVoltage` | number | V | V_RRM -- repetitive peak reverse voltage |
 | `forwardCurrent` | number | A | I_F(AV) -- average forward current, per diode (per leg on a `dual` package, never the package total) |
 | `rectifiedOutputCurrent` | number | A | Bridge rectifiers only (`internalConnection: "bridge"`): the whole bridge's maximum average rectified output current as printed (GBU4K: 4.0 A). Required on a bridge instead of `forwardCurrent`, which a bridge states only where its sheet prints a per-diode figure. Never divided by the diode count |
-| `surgeCurrent` | number | A | I_FSM -- non-repetitive surge current |
-| `forwardVoltage` | number | V | V_F -- forward voltage drop |
+| `surgeCurrent` | number | A | I_FSM -- non-repetitive surge current (a rating, so a plain number), for `surgeCurrentDuration` / `surgeCurrentShape` where printed |
+| `surgeCurrentDuration` | number > 0 | s | Duration of the I_FSM pulse as printed (`0.0083` for "8.3 ms single half sine-wave", `0.01` for "10 ms half sine", `1e-5` for "tp = 10 us"). Requires `surgeCurrent`. Same meaning as led `surgeForwardCurrentDuration` |
+| `surgeCurrentShape` | [surgeCurrentShape](#surgecurrentshape) | — | Waveform of the I_FSM pulse: `halfSine`, `fullSine` or `square`. Requires `surgeCurrent`. Absent = not printed, never inferred from the duration |
+| `forwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | V | V_F -- forward voltage drop at `forwardVoltageAt` and `forwardVoltageJunctionTemperature`; typical in `nominal`, printed max in `maximum`, MAX-only `{"maximum": x}` (C4D40120D: `{"nominal": 1.5, "maximum": 1.8}`) |
 | `forwardVoltageAt` | number | A | I_F at which V_F is specified |
-| `reverseLeakageCurrent` | number | A | I_R -- reverse leakage current |
+| `forwardVoltageJunctionTemperature` | number | Celsius | T_j at which V_F is specified (a row at "T_j = 25 C" is 25; an ambient- or case-only row states none). Requires `forwardVoltage` |
+| `reverseLeakageCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | A | I_R -- reverse leakage current at `reverseLeakageCurrentVoltage` and `reverseLeakageCurrentJunctionTemperature` (C4D40120D: `{"nominal": 3.5e-5, "maximum": 2e-4}`) |
+| `reverseLeakageCurrentVoltage` | number > 0 | V | V_R at which I_R is specified (TVS / ESD: usually V_RWM). Requires `reverseLeakageCurrent`. Same naming as led `reverseCurrentVoltage` |
+| `reverseLeakageCurrentJunctionTemperature` | number | Celsius | T_j at which I_R is specified. Requires `reverseLeakageCurrent` |
 | `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | s | t_rr -- reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). Small-signal and fast diodes mostly print a maximum only (Nexperia 1N4148W: t_rr 4 ns max = `{"maximum": 4e-9}`) |
 | `reverseRecoveryCharge` | number | C | Q_rr -- reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | — | Test conditions of this diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them (`dependentSchemas`) |
@@ -777,12 +781,42 @@ IEC 61000-4-5; typical V_C measured at I_PPM, 8/20 us), full document in
 "electrical": {
   "standoffVoltage": 22,
   "breakdownVoltage": {"minimum": 24, "maximum": 27},
-  "reverseLeakageCurrent": 1e-05,
+  "reverseLeakageCurrent": {"nominal": 1e-05},
   "peakPulseCurrent": 1000,  "peakPulseCurrentWaveform": "8/20",
   "clampingVoltage": 28,     "clampingCurrent": 1000, "clampingWaveform": "8/20",
   "junctionCapacitance": 2e-09
 }
 ```
+
+**Forward voltage, leakage, thermal resistances (Alf ruling 231, 2026-12-26).** Diode `forwardVoltage` and
+`reverseLeakageCurrent` (package `electrical`, every `dies[].electrical`, module `electrical.diode`), the five PEAS
+semiconductor thermal resistances (`thermalResistanceJunctionCase`, `...JunctionAmbient`, `...CaseSink`,
+`...JunctionSolderPoint`, new `...JunctionLead`; every SAS family's `thermal` and the CTAS controller thermal JC / JA)
+and MOSFET `bodyDiodeForwardVoltage` are PEAS `dimensionWithTolerance` objects, never bare numbers. Printed typical in
+`nominal`, printed minimum / maximum in `minimum` / `maximum`, a MAX-column-only value `{"maximum": x}` alone. An
+unqualified value goes in `nominal`; every value stored before the change was migrated to `{"nominal": x}` (ruling 193).
+The conditions sit beside the value as plain numbers: `forwardVoltageAt` (A) and `forwardVoltageJunctionTemperature`
+(degC); `reverseLeakageCurrentVoltage` (V) and `reverseLeakageCurrentJunctionTemperature` (degC); for the surge rating
+`surgeCurrentDuration` (s) and `surgeCurrentShape`. Each condition requires its value (`dependentRequired`); a value
+without its conditions stays valid and means the record does not state them. Readers collapse the objects with
+`resolve_dimensional_values` (PEAS `DimensionJson.hpp`), never by reading a key. Wolfspeed C4D40120D (Rev. 10, p2),
+full document in [`examples/25_diode_sic_vf_leakage_c4d40120d.json`](../examples/25_diode_sic_vf_leakage_c4d40120d.json):
+
+```json
+"electrical": {
+  "surgeCurrent": 130, "surgeCurrentDuration": 0.01, "surgeCurrentShape": "halfSine",
+  "forwardVoltage": {"nominal": 1.5, "maximum": 1.8}, "forwardVoltageAt": 20, "forwardVoltageJunctionTemperature": 25,
+  "reverseLeakageCurrent": {"nominal": 3.5e-05, "maximum": 0.0002},
+  "reverseLeakageCurrentVoltage": 1200, "reverseLeakageCurrentJunctionTemperature": 25
+},
+"thermal": {"thermalResistanceJunctionCase": {"nominal": 0.57}}
+```
+
+### surgeCurrentShape
+
+`utils.json#/$defs/surgeCurrentShape` — string enum, the waveform of a non-repetitive surge current rating, used by
+diode `surgeCurrentShape` and thyristor `surgeOnStateCurrent[].shape`: `halfSine` (one sine half cycle), `fullSine`
+(whole sine cycles for the stated duration), `square` (a rectangular pulse, "tp = 10 us").
 
 ### diodeModelParams
 
@@ -1072,7 +1106,7 @@ two or three, so it is an array entry.
 |-------|------|----------|-------------|
 | `current` | number | **Yes** | Peak surge current, in A. (exclusiveMinimum 0) |
 | `duration` | number | **Yes** | Duration of the surge, in s (0.01 for a 10 ms half sine, 0.02 for one 50 Hz full cycle, 1000 for Bourns' '1000 s 50/60 Hz a.c.'). (exclusiveMinimum 0) |
-| `shape` | string (enum: `halfSine`, `fullSine`) | **Yes** | 'halfSine' = one line-frequency half cycle (the usual SCR rating); 'fullSine' = whole line-frequency cycles for the stated duration (the usual triac / protector rating). |
+| `shape` | [surgeCurrentShape](#surgecurrentshape) (`halfSine`, `fullSine`, `square`) | **Yes** | 'halfSine' = one line-frequency half cycle (the usual SCR rating); 'fullSine' = whole line-frequency cycles for the stated duration (the usual triac / protector rating); 'square' = a rectangular pulse. Shared with diode `surgeCurrentShape`. |
 
 ### thyristorPeakPulseCurrent
 

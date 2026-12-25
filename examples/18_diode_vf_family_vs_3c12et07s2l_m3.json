@@ -16,9 +16,9 @@
           "reverseVoltage": 700,
           "forwardCurrent": 12,
           "surgeCurrent": 120,
-          "forwardVoltage": 1.5,
+          "forwardVoltage": {"nominal": 1.5},
           "forwardVoltageAt": 12,
-          "reverseLeakageCurrent": 1e-05,
+          "reverseLeakageCurrent": {"nominal": 1e-05},
           "powerDissipation": 140,
           "junctionCapacitance": 1.45e-10
         },

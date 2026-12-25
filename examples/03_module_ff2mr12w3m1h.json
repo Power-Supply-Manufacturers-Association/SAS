@@ -94,7 +94,7 @@
             "fallTime": {
               "nominal": 3.22e-08
             },
-            "bodyDiodeForwardVoltage": 3.98,
+            "bodyDiodeForwardVoltage": {"nominal": 3.98},
             "bodyDiodeContinuousCurrent": 160
           },
           "switchingEnergy": {
@@ -110,7 +110,7 @@
           "ntcBValue": 3433
         },
         "thermal": {
-          "thermalResistanceJunctionCase": 0.128,
+          "thermalResistanceJunctionCase": {"nominal": 0.128},
           "junctionTemperatureMax": 175,
           "junctionTemperatureMin": -40
         },

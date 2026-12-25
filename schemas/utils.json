@@ -279,6 +279,16 @@
                     "uniqueItems": true
                 }
             ]
+        },
+        "surgeCurrentShape": {
+            "title": "surgeCurrentShape",
+            "description": "Waveform of a non-repetitive surge current rating (diode I_FSM, thyristor I_TSM), as printed. 'halfSine' = one half cycle of a sine ('8.3 ms single half sine-wave', '10 ms half sine'); 'fullSine' = whole sine cycles for the stated duration (the usual triac / protector rating); 'square' = a rectangular pulse ('tp = 10 us, square'). The duration is stored beside it, in s. Absent = not printed, never inferred from the duration.",
+            "type": "string",
+            "enum": [
+                "halfSine",
+                "fullSine",
+                "square"
+            ]
         }
     }
 }

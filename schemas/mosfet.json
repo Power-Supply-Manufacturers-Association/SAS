@@ -436,15 +436,8 @@
                     "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "bodyDiodeForwardVoltage": {
-                    "description": "Body-diode forward voltage V_SD (also printed V_F, V_DS(f)), in V, at bodyDiodeForwardVoltageTestConditions. Either a plain number, which is the TYPICAL value (the original form, unchanged), or a PEAS dimensionWithTolerance with the typical in nominal and the printed minimum/maximum. A datasheet printing only a maximum is written {\"maximum\": x}, never as a plain number. Sign: V_SD is the source-to-drain voltage V_S - V_D of the conducting body diode, so it is positive for an n-channel part and negative for a p-channel part (as Vishay, AOS and TI print it); a p-channel datasheet that prints the magnitude only is stored negated. In the object form the bounds keep numeric order (minimum <= nominal <= maximum), the same as gateThresholdVoltage: a p-channel row printed 'typ -0.85, max -1.2' is {\"nominal\": -0.85, \"minimum\": -1.2}.",
-                    "oneOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
-                        }
-                    ]
+                    "description": "Body-diode forward voltage V_SD (also printed V_F, V_DS(f)), in V, at bodyDiodeForwardVoltageTestConditions. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key. Sign: V_SD is the source-to-drain voltage V_S - V_D of the conducting body diode, so it is positive for an n-channel part and negative for a p-channel part (as Vishay, AOS and TI print it); a p-channel datasheet that prints the magnitude only is stored negated. In the object form the bounds keep numeric order (minimum <= nominal <= maximum), the same as gateThresholdVoltage: a p-channel row printed 'typ -0.85, max -1.2' is {\"nominal\": -0.85, \"minimum\": -1.2}.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "bodyDiodeForwardVoltageTestConditions": {
                     "$ref": "#/$defs/bodyDiodeForwardVoltageTestConditions",

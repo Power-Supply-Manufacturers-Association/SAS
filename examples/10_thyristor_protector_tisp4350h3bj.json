@@ -130,7 +130,7 @@
           ]
         },
         "thermal": {
-          "thermalResistanceJunctionAmbient": 113,
+          "thermalResistanceJunctionAmbient": {"nominal": 113},
           "junctionTemperatureMin": -40,
           "junctionTemperatureMax": 150
         },

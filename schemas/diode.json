@@ -674,6 +674,21 @@
             "type": "object",
             "additionalProperties": false,
             "dependentRequired": {
+                "forwardVoltageJunctionTemperature": [
+                    "forwardVoltage"
+                ],
+                "reverseLeakageCurrentVoltage": [
+                    "reverseLeakageCurrent"
+                ],
+                "reverseLeakageCurrentJunctionTemperature": [
+                    "reverseLeakageCurrent"
+                ],
+                "surgeCurrentDuration": [
+                    "surgeCurrent"
+                ],
+                "surgeCurrentShape": [
+                    "surgeCurrent"
+                ],
                 "clampingCurrent": [
                     "clampingVoltage"
                 ],
@@ -724,19 +739,41 @@
                 },
                 "surgeCurrent": {
                     "type": "number",
-                    "description": "I_FSM in Amperes"
+                    "description": "I_FSM in Amperes, for surgeCurrentDuration and surgeCurrentShape where printed. A rating (one guaranteed value), so a plain number."
+                },
+                "surgeCurrentDuration": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Duration of the surgeCurrent test pulse, in s, as printed (0.0083 for an '8.3 ms single half sine-wave', 0.01 for '10 ms half sine', 1e-5 for 'tp = 10 us'). Absent = not printed. Same meaning as SAS led surgeForwardCurrentDuration and optocoupler inputSurgeCurrentDuration."
+                },
+                "surgeCurrentShape": {
+                    "$ref": "./utils.json#/$defs/surgeCurrentShape",
+                    "description": "Waveform of the surgeCurrent test pulse, as printed (Wolfspeed C4D40120D '10 ms, half sine' is 'halfSine'; a 'tp = 10 us' square-pulse rating is 'square'). Absent = not printed, never inferred from the duration."
                 },
                 "forwardVoltage": {
-                    "type": "number",
-                    "description": "V_F in Volts"
+                    "description": "V_F, in V, at forwardVoltageAt and forwardVoltageJunctionTemperature (Wolfspeed C4D40120D: 1.5 typ, 1.8 max at I_F 20 A, T_j 25 C, so {\"nominal\": 1.5, \"maximum\": 1.8}). A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "forwardVoltageAt": {
                     "type": "number",
                     "description": "I_F at which V_F is specified in Amperes"
                 },
-                "reverseLeakageCurrent": {
+                "forwardVoltageJunctionTemperature": {
                     "type": "number",
-                    "description": "I_R in Amperes"
+                    "description": "Junction temperature at which forwardVoltage is specified, in degC (a row printed at 'T_j = 25 C' is 25). A sheet that prints only an ambient or case temperature for the row states no junction temperature: leave it absent. Absent = not printed."
+                },
+                "reverseLeakageCurrent": {
+                    "description": "I_R, in A, at reverseLeakageCurrentVoltage and reverseLeakageCurrentJunctionTemperature (C4D40120D: 35 uA typ, 200 uA max at V_R 1200 V, T_j 25 C, so {\"nominal\": 3.5e-5, \"maximum\": 2e-4}). A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "reverseLeakageCurrentVoltage": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Reverse voltage at which reverseLeakageCurrent is specified, in V (C4D40120D: 1200; a TVS or ESD part's I_R row is usually at V_RWM). Same naming as SAS led reverseCurrentVoltage. Absent = not printed."
+                },
+                "reverseLeakageCurrentJunctionTemperature": {
+                    "type": "number",
+                    "description": "Junction temperature at which reverseLeakageCurrent is specified, in degC (a row printed at 'T_j = 25 C' is 25). A sheet that prints only an ambient or case temperature for the row states no junction temperature: leave it absent. Absent = not printed."
                 },
                 "reverseRecoveryTime": {
                     "description": "Reverse-recovery time t_rr, at reverseRecoveryTestConditions (small-signal and fast diodes mostly print a maximum only: Nexperia 1N4148W t_rr 4 ns max). In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",

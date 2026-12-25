@@ -61,7 +61,7 @@
               "fallTime": {
                 "nominal": 2.5e-08
               },
-              "bodyDiodeForwardVoltage": 0.87,
+              "bodyDiodeForwardVoltage": {"nominal": 0.87},
               "bodyDiodeContinuousCurrent": 100.0,
               "reverseRecoveryTime": {
                 "nominal": 2.3e-08
@@ -70,8 +70,8 @@
               "avalancheEnergy": 0.058
             },
             "thermal": {
-              "thermalResistanceJunctionCase": 2.0,
-              "thermalResistanceJunctionAmbient": 41.0
+              "thermalResistanceJunctionCase": {"nominal": 2.0},
+              "thermalResistanceJunctionAmbient": {"nominal": 41.0}
             }
           },
           {
@@ -117,7 +117,7 @@
               "fallTime": {
                 "nominal": 1.2e-08
               },
-              "bodyDiodeForwardVoltage": 0.87,
+              "bodyDiodeForwardVoltage": {"nominal": 0.87},
               "bodyDiodeContinuousCurrent": 65.0,
               "reverseRecoveryTime": {
                 "nominal": 6e-09
@@ -126,8 +126,8 @@
               "avalancheEnergy": 0.025
             },
             "thermal": {
-              "thermalResistanceJunctionCase": 3.7,
-              "thermalResistanceJunctionAmbient": 43.0
+              "thermalResistanceJunctionCase": {"nominal": 3.7},
+              "thermalResistanceJunctionAmbient": {"nominal": 43.0}
             }
           }
         ],

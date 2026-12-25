@@ -60,7 +60,7 @@
                         "minimum": -55,
                         "maximum": 100
                     },
-                    "thermalResistanceJunctionAmbient": 450
+                    "thermalResistanceJunctionAmbient": {"nominal": 450}
                 }
             }
         }

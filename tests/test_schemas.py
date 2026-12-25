@@ -2612,3 +2612,110 @@ def test_igbt_anti_parallel_diode_technology(sas_validator, part, ok):
 def test_anti_parallel_diode_technology_igbt_only(sas_validator):
     assert_valid(sas_validator, _bjt(antiParallelDiode=True))
     assert_invalid(sas_validator, _bjt(antiParallelDiode=True, antiParallelDiodeTechnology="SiC"))
+
+
+# ---------------------------------------------------------------------------
+# Diode V_F / I_R and the PEAS semiconductor thermal resistances as PEAS dimensionWithTolerance, with the
+# V_F / I_R / I_FSM test-condition slots and R_th(j-l) (Alf ruling 231, 2026-12-26). MOSFET V_SD is dwt only.
+# ---------------------------------------------------------------------------
+
+DWT_GOOD = ({"maximum": 1.8}, {"nominal": 1.5, "maximum": 1.8}, {"minimum": 1.2, "nominal": 1.5, "maximum": 1.8})
+DWT_BAD = (1.5, {}, {"nominal": 1.5, "typical": 1.5})
+RTH_FIELDS = ("thermalResistanceJunctionCase", "thermalResistanceJunctionAmbient", "thermalResistanceCaseSink",
+              "thermalResistanceJunctionSolderPoint", "thermalResistanceJunctionLead")
+C4D = "25_diode_sic_vf_leakage_c4d40120d.json"
+
+
+def test_sic_vf_leakage_example_c4d40120d(sas_validator):
+    # Wolfspeed C4D40120D Rev. 10 p2: V_F 1.5 typ / 1.8 max at I_F 20 A, T_j 25 C; I_R 35 uA / 200 uA at 1200 V.
+    doc = _ex(C4D)
+    el = _diode_di(doc)["electrical"]
+    assert el["forwardVoltage"] == {"nominal": 1.5, "maximum": 1.8}
+    assert el["reverseLeakageCurrent"] == {"nominal": 3.5e-05, "maximum": 0.0002}
+    assert el["surgeCurrentShape"] == "halfSine"
+    assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("field", ("forwardVoltage", "reverseLeakageCurrent"))
+def test_diode_vf_ir_are_dimensions(sas_validator, diode_doc, field):
+    el = _diode_di(diode_doc)["electrical"]
+    for good in DWT_GOOD:
+        el[field] = good
+        assert_valid(sas_validator, diode_doc)
+    for bad in DWT_BAD:
+        el[field] = bad
+        assert_invalid(sas_validator, diode_doc)
+
+
+def test_module_diode_vf_is_a_dimension(sas_validator, module_doc):
+    el = _module_electrical(module_doc)
+    el["diode"] = {"forwardVoltage": {"nominal": 1.5, "maximum": 1.8}, "forwardVoltageAt": 20}
+    assert_valid(sas_validator, module_doc)
+    el["diode"]["forwardVoltage"] = 1.5
+    assert_invalid(sas_validator, module_doc)
+
+
+@pytest.mark.parametrize("field,parent,value", [
+    ("forwardVoltageJunctionTemperature", "forwardVoltage", 25),
+    ("reverseLeakageCurrentVoltage", "reverseLeakageCurrent", 1200),
+    ("reverseLeakageCurrentJunctionTemperature", "reverseLeakageCurrent", 25),
+    ("surgeCurrentDuration", "surgeCurrent", 0.01),
+    ("surgeCurrentShape", "surgeCurrent", "halfSine"),
+])
+def test_diode_condition_slots_need_their_value(schemas, registry, field, parent, value):
+    # Checked on the electrical block alone, so the rectifier "V_F required" rule cannot be what rejects it.
+    v = Draft202012Validator({"$ref": "https://psma.com/sas/diode.json#/$defs/electrical"}, registry=registry)
+    el = dict(_diode_di(_ex(C4D))["electrical"])
+    el[field] = value
+    assert_valid(v, el)
+    del el[parent]
+    assert_invalid(v, el)
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("surgeCurrentDuration", 0), ("surgeCurrentDuration", -0.01), ("reverseLeakageCurrentVoltage", 0),
+    ("surgeCurrentShape", "sine"), ("surgeCurrentShape", "triangle"),
+])
+def test_diode_condition_slots_bounds(sas_validator, field, bad):
+    doc = _ex(C4D)
+    assert_valid(sas_validator, doc)
+    _diode_di(doc)["electrical"][field] = bad
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("shape", ("halfSine", "fullSine", "square"))
+def test_surge_shape_shared_by_diode_and_thyristor(sas_validator, shape):
+    doc = _ex(C4D)
+    _diode_di(doc)["electrical"]["surgeCurrentShape"] = shape
+    assert_valid(sas_validator, doc)
+    th = _ex("08_thyristor_scr_bt151_500r.json")
+    surges = _thyristor_electrical(th)["surgeOnStateCurrent"]
+    surges[0]["shape"] = shape
+    assert_valid(sas_validator, th)
+    surges[0]["shape"] = "sine"
+    assert_invalid(sas_validator, th)
+
+
+@pytest.mark.parametrize("field", RTH_FIELDS)
+def test_thermal_resistances_are_dimensions(sas_validator, diode_doc, field):
+    th = _diode_di(diode_doc)["thermal"]
+    for good in ({"nominal": 7.72}, {"maximum": 2.0}, {"nominal": 1.5, "maximum": 2.0}):
+        th[field] = good
+        assert_valid(sas_validator, diode_doc)
+    for bad in (7.72, {}, {"nominal": 7.72, "typical": 7.72}):
+        th[field] = bad
+        assert_invalid(sas_validator, diode_doc)
+
+
+def test_die_thermal_resistance_is_a_dimension(sas_validator, multi_die_doc):
+    th = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["thermal"]
+    assert th["thermalResistanceJunctionCase"] == {"nominal": 2.0}
+    assert_valid(sas_validator, multi_die_doc)
+    th["thermalResistanceJunctionCase"] = 2.0
+    assert_invalid(sas_validator, multi_die_doc)
+
+
+def test_vsd_bare_number_refused(sas_validator, mosfet_doc):
+    # Ruling 231 Q3: bodyDiodeForwardVoltage is a dimensionWithTolerance only (the plain-number branch is gone).
+    assert_invalid(sas_validator, _vsd(mosfet_doc, 0.85))
+    assert_valid(sas_validator, _vsd(mosfet_doc, {"nominal": 0.85}))

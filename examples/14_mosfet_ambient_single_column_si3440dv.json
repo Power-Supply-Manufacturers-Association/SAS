@@ -75,7 +75,7 @@
           "fallTime": {
             "nominal": 1.5e-08
           },
-          "bodyDiodeForwardVoltage": 0.8,
+          "bodyDiodeForwardVoltage": {"nominal": 0.8},
           "reverseRecoveryTime": {
             "nominal": 4e-08
           }

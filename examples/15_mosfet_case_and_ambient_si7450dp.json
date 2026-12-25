@@ -85,13 +85,13 @@
           "fallTime": {
             "nominal": 2.5e-08
           },
-          "bodyDiodeForwardVoltage": 0.75,
+          "bodyDiodeForwardVoltage": {"nominal": 0.75},
           "reverseRecoveryTime": {
             "nominal": 7e-08
           }
         },
         "thermal": {
-          "thermalResistanceJunctionCase": 1.8,
+          "thermalResistanceJunctionCase": {"nominal": 1.8},
           "junctionTemperatureMin": -55,
           "junctionTemperatureMax": 150
         },

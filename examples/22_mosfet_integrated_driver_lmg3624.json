@@ -29,8 +29,8 @@
           "reverseRecoveryCharge": 0
         },
         "thermal": {
-          "thermalResistanceJunctionCase": 1.67,
-          "thermalResistanceJunctionAmbient": 26.5,
+          "thermalResistanceJunctionCase": {"nominal": 1.67},
+          "thermalResistanceJunctionAmbient": {"nominal": 26.5},
           "junctionTemperatureMax": 150,
           "junctionTemperatureMin": -40
         }

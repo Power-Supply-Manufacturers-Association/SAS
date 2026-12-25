@@ -95,8 +95,8 @@
           }
         ],
         "thermal": {
-          "thermalResistanceJunctionAmbient": 120,
-          "thermalResistanceJunctionCase": 45,
+          "thermalResistanceJunctionAmbient": {"nominal": 120},
+          "thermalResistanceJunctionCase": {"nominal": 45},
           "junctionTemperatureMax": 150
         },
         "provenance": [

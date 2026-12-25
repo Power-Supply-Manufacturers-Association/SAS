@@ -66,7 +66,7 @@
           "currentNoiseDensityFrequency": 1000
         },
         "thermal": {
-          "thermalResistanceJunctionAmbient": 183.8,
+          "thermalResistanceJunctionAmbient": {"nominal": 183.8},
           "junctionTemperatureMin": -55,
           "junctionTemperatureMax": 150
         },

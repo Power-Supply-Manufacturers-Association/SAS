@@ -44,7 +44,7 @@
               "inputVoltageMax": 40,
               "inputReverseVoltageMax": 10
             },
-            "thermal": {"thermalResistanceJunctionAmbient": 625}
+            "thermal": {"thermalResistanceJunctionAmbient": {"nominal": 625}}
           },
           {
             "name": "TR2",
@@ -73,12 +73,12 @@
               "inputVoltageMax": 40,
               "inputReverseVoltageMax": 10
             },
-            "thermal": {"thermalResistanceJunctionAmbient": 625}
+            "thermal": {"thermalResistanceJunctionAmbient": {"nominal": 625}}
           }
         ],
         "packagePowerDissipation": 0.3,
         "thermal": {
-          "thermalResistanceJunctionAmbient": 417,
+          "thermalResistanceJunctionAmbient": {"nominal": 417},
           "junctionTemperatureMax": 150
         },
         "mechanical": {

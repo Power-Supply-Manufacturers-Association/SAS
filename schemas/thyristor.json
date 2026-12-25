@@ -705,12 +705,8 @@
                     "exclusiveMinimum": 0
                 },
                 "shape": {
-                    "description": "'halfSine' = one line-frequency half cycle (the usual SCR rating); 'fullSine' = whole line-frequency cycles for the stated duration (the usual triac / protector rating).",
-                    "type": "string",
-                    "enum": [
-                        "halfSine",
-                        "fullSine"
-                    ]
+                    "description": "'halfSine' = one line-frequency half cycle (the usual SCR rating); 'fullSine' = whole line-frequency cycles for the stated duration (the usual triac / protector rating); 'square' = a rectangular pulse. Shared with diode surgeCurrentShape.",
+                    "$ref": "./utils.json#/$defs/surgeCurrentShape"
                 }
             },
             "required": [

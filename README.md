@@ -300,14 +300,14 @@ This format enables loss calculations at arbitrary operating points via interpol
 
 The `thermal` section is shared across all device types and includes:
 
-- **Static thermal resistances**: R_th(j-c), R_th(j-a), R_th(c-s) in K/W
+- **Static thermal resistances**: R_th(j-c), R_th(j-a), R_th(c-s), R_th(j-s), R_th(j-l) in K/W, each a PEAS `dimensionWithTolerance` (typical in `nominal`, printed max in `maximum`)
 - **Junction temperature limits**: T_j min and max in Celsius
 - **Foster RC network**: An array of {resistance, timeConstant} pairs for transient thermal impedance modeling
 
 ```json
 "thermal": {
-    "thermalResistanceJunctionCase": 0.7,
-    "thermalResistanceJunctionAmbient": 62,
+    "thermalResistanceJunctionCase": {"nominal": 0.7},
+    "thermalResistanceJunctionAmbient": {"nominal": 62},
     "junctionTemperatureMax": 175,
     "junctionTemperatureMin": -55,
     "fosterNetwork": [
@@ -364,6 +364,7 @@ SAS/
 |   +-- 22_mosfet_integrated_driver_lmg3624.json  650 V GaN FET with integrated gate driver (part.gateInterface integratedDriver)
 |   +-- 23_mosfet_integrated_driver_halfbridge_lmg2610.json  integrated-driver GaN half bridge, two dies
 |   +-- 24_mosfet_gan_switching_times_lmg3422r030.json  switching times as dimensionWithTolerance, t_f printed MAX-only ({"maximum": 2.1e-8})
+|   +-- 25_diode_sic_vf_leakage_c4d40120d.json  SiC Schottky: V_F / I_R typ + max with their T_j and V_R, I_FSM 10 ms half sine
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests

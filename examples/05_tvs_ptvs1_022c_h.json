@@ -57,7 +57,7 @@
             "minimum": 24,
             "maximum": 27
           },
-          "reverseLeakageCurrent": 1e-05,
+          "reverseLeakageCurrent": {"nominal": 1e-05},
           "peakPulseCurrent": 1000,
           "peakPulseCurrentWaveform": "8/20",
           "clampingVoltage": 28,
