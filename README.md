@@ -523,7 +523,7 @@ Key features demonstrated:
 | Field | MOSFET | Diode | IGBT | BJT |
 |-------|--------|-------|------|-----|
 | **Voltage rating** | drainSourceVoltage | reverseVoltage | collectorEmitterVoltage | collectorEmitterVoltage |
-| **Current rating** | continuousDrainCurrent (T_C); ambientRatings[] (T_A, board-mounted) | forwardCurrent | continuousCollectorCurrent | collectorCurrent |
+| **Current rating** | continuousDrainCurrent (T_C: number at 25 °C, or `{value, temperature}` points); ambientRatings[] (T_A, board-mounted) | forwardCurrent | continuousCollectorCurrent (same type) | collectorCurrent |
 | **On-state loss param** | onResistance | forwardVoltage | collectorEmitterSaturation | saturationVoltage |
 | **Gate/base threshold** | gateThresholdVoltage | -- | gateThresholdVoltage | -- |
 | **Switching energy** | (from Q_g, times) | -- | turnOnEnergy, turnOffEnergy | -- |

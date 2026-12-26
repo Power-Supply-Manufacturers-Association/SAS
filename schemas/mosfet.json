@@ -310,12 +310,12 @@
                     "description": "V_GS max in Volts. Not for an integratedDriver part (part.gateInterface): it has no gate pin, and its IN abs max is not a V_GS max."
                 },
                 "continuousDrainCurrent": {
-                    "type": "number",
-                    "description": "I_D at Tc=25C in Amperes. A rating at the solder point (T_sp = 25 C, Nexperia) the foot / drain lead (T_F = 25 C, Vishay small-signal) or the lead (T_L = 25 C, onsemi) is the surface-mount equivalent of the case reference and is stored here too. Case-referred only: a rating the datasheet prints at an AMBIENT temperature (T_A = 25 C, board-mounted) goes in ambientRatings and is never written here."
+                    "description": "Continuous drain current I_D in Amperes. A plain number means the rating at Tc=25C; a list of points states the case temperature of each rating ('9 A at T_C = 140 C' is one point: value 9, temperature 140), and a rating the datasheet prints only at another case temperature is always written as a list. A rating at the solder point (T_sp, Nexperia), the foot / drain lead (T_F, Vishay small-signal) or the lead (T_L, onsemi) is the surface-mount equivalent of the case reference and is stored here too. Case-referred only: a rating the datasheet prints at an AMBIENT temperature (T_A = 25 C, board-mounted) goes in ambientRatings and is never written here.",
+                    "$ref": "./utils.json#/$defs/continuousCurrentRating"
                 },
                 "continuousDrainCurrentAt100C": {
                     "type": "number",
-                    "description": "I_D at Tc=100C in Amperes"
+                    "description": "I_D at Tc=100C in Amperes. Used beside a plain-number continuousDrainCurrent; in the list form the 100 C rating is a point of the list and this field is left out."
                 },
                 "pulsedDrainCurrent": {
                     "type": "number",
@@ -499,7 +499,7 @@
         },
         "electrical": {
             "title": "mosfetElectrical",
-            "description": "MOSFET electrical characteristics of a single-die part, or of one switch position of a module: the shared base plus a package-level continuous drain current rating, which a whole part always states - either case-referred (continuousDrainCurrent, T_C = 25 C) or, for a part whose datasheet rates it only at an ambient temperature, at least one ambientRatings point carrying continuousDrainCurrent. A part printing a T_C rating is unchanged: the same five required fields (V_GS(th) and Q_g through gateCharacteristicsRequired).",
+            "description": "MOSFET electrical characteristics of a single-die part, or of one switch position of a module: the shared base plus a package-level continuous drain current rating, which a whole part always states - either case-referred (continuousDrainCurrent) or, for a part whose datasheet rates it only at an ambient temperature, at least one ambientRatings point carrying continuousDrainCurrent. A part printing a T_C rating is unchanged: the same five required fields (V_GS(th) and Q_g through gateCharacteristicsRequired).",
             "allOf": [
                 {
                     "$ref": "#/$defs/electricalBase"

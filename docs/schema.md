@@ -412,7 +412,7 @@ Electrical characteristics specific to MOSFETs. Closed object.
 
 **Required**: `drainSourceVoltage`, `onResistance`; `gateThresholdVoltage` and `totalGateCharge`
 unless `part.gateInterface` is `integratedDriver`; and, again unless `integratedDriver`, a
-continuous drain current rating: `continuousDrainCurrent` (case-referred, T_C = 25 °C)
+continuous drain current rating: `continuousDrainCurrent` (case-referred)
 **or**, for a part whose datasheet rates I_D only at an ambient temperature, at least one
 [`ambientRatings`](#mosfetambientrating) point carrying `continuousDrainCurrent`.
 
@@ -446,8 +446,11 @@ links to this record through `integratedPowerStage.switches[].semiconductorRef`.
 `examples/22_mosfet_integrated_driver_lmg3624.json`,
 `examples/23_mosfet_integrated_driver_halfbridge_lmg2610.json`.
 
-**Case vs ambient.** `continuousDrainCurrent` and `powerDissipation` are **case-referred**
-(T_C = 25 °C). Small packages without an exposed pad (SO-8, SOT-23, TSOP-6, SC-70, wafer-level
+**Case vs ambient.** `continuousDrainCurrent` and `powerDissipation` are **case-referred**.
+`powerDissipation` is the rating at T_C = 25 °C. `continuousDrainCurrent` is a plain number for the rating at T_C = 25 °C, or a list of
+`{value, temperature}` points for ratings at stated case temperatures: "9 A at T_C = 140 °C" is
+`[{"value": 9, "temperature": 140}]`, never the number 9. It is the same type as the IGBT's
+`continuousCollectorCurrent` (`utils.json#/$defs/continuousCurrentRating`). Small packages without an exposed pad (SO-8, SOT-23, TSOP-6, SC-70, wafer-level
 CSP) print I_D and P_D only at T_A = 25 °C with the part on a test board, usually in two columns
 (10 s and steady state), and PowerPAK / DFN parts often print T_A rows beside the T_C row. A T_A
 figure is **never** written into the case-referred fields — it goes in `ambientRatings`.
@@ -459,8 +462,8 @@ counts as case-referred.
 |-------|------|----------|------|-------------|
 | `drainSourceVoltage` | number | **Yes** | V | V_DS max -- maximum drain-source voltage |
 | `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage. Not for an `integratedDriver` part (no gate pin) |
-| `continuousDrainCurrent` | number | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
-| `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C |
+| `continuousDrainCurrent` | number or array of `{value, temperature}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the case temperature (Celsius) of each rating. Case-referred only — a T_A figure goes in `ambientRatings` |
+| `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C, beside a plain-number `continuousDrainCurrent`; in the list form the 100 °C rating is a point of the list |
 | `pulsedDrainCurrent` | number | No | A | I_DM -- pulsed drain current |
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
 | `ambientRatings` | array of [mosfetAmbientRating](#mosfetambientrating) | No | — | I_D / P_D / I_S rated at an ambient temperature, one entry per printed condition (time base + mounting). `minItems: 1`, `uniqueItems`. Also allowed per die |
@@ -824,7 +827,7 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 |-------|------|----------|------|-------------|
 | `collectorEmitterVoltage` | number | **Yes** | V | V_CE max -- maximum collector-emitter voltage |
 | `gateEmitterVoltageMax` | number | No | V | V_GE max -- maximum gate-emitter voltage |
-| `continuousCollectorCurrent` | number or array of `{value, temperature}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the case temperature (Celsius) of each rating, closed object, at least one point |
+| `continuousCollectorCurrent` | number or array of `{value, temperature}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the case temperature (Celsius) of each rating, closed object, at least one point. Same type as the MOSFET's `continuousDrainCurrent` |
 | `collectorEmitterSaturation` | number | **Yes** | V | V_CE(sat) -- collector-emitter saturation voltage |
 | `collectorEmitterSaturationIc` | number | No | A | I_C at which V_CE(sat) is specified |
 | `turnOnEnergy` | number | No | J | E_on -- turn-on switching energy |

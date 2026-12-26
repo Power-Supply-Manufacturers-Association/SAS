@@ -2509,3 +2509,44 @@ def test_rf_power_kind_values(schemas, registry):
     for value in ("continuousWave", "peak", "average"):
         assert_valid(kind, value)
     assert_invalid(kind, "pulsed")
+
+
+# ---------------------------------------------------------------------------
+# continuousDrainCurrent: a number (T_C = 25 C) or points at stated case temperatures, as the IGBT's
+# ---------------------------------------------------------------------------
+
+GOOD_CURRENTS = [195, [{"value": 9, "temperature": 140}],
+                 [{"value": 195, "temperature": 25}, {"value": 138, "temperature": 100}]]
+BAD_CURRENTS = [[], [{"value": 9}], [{"temperature": 140}], [9], "9", None, {"value": 9, "temperature": 140},
+                [{"value": 9, "temperature": 140, "note": "x"}],
+                [{"value": 9, "temperature": 140}, {"value": 9, "temperature": 140}]]
+
+
+def _current_slots(mosfet_doc, multi_die_doc, module_doc):
+    """Every block that carries a MOSFET continuousDrainCurrent: part, die, module switch position."""
+    return [(mosfet_doc, _mosfet_di(mosfet_doc)["electrical"]),
+            (multi_die_doc, _mosfet_di(multi_die_doc)["dies"][0]["electrical"]),
+            (module_doc, _module_electrical(module_doc)["switch"])]
+
+
+@pytest.mark.parametrize("value", GOOD_CURRENTS)
+def test_drain_current_number_or_points(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_CURRENTS)
+def test_drain_current_malformed_points_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        assert_valid(sas_validator, doc)
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+def test_ambient_point_drain_current_stays_a_number(sas_validator):
+    doc = _ex("13_mosfet_ambient_only_si4896dy.json")
+    assert_valid(sas_validator, doc)
+    point = _mel(doc)["ambientRatings"][0]["points"][0]
+    point["continuousDrainCurrent"] = [{"value": 9, "temperature": 25}]
+    assert_invalid(sas_validator, doc)

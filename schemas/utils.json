@@ -242,6 +242,43 @@
                     "description": "Junction temperature of the test, in degC (a row printed at 'T_j = 25 C' is 25; a datasheet printing only an ambient or case temperature for the row states no junction temperature, and the field is absent)."
                 }
             }
+        },
+        "currentRatingPoint": {
+            "title": "currentRatingPoint",
+            "description": "One continuous current rating at a stated case temperature: I_C of an IGBT, I_D of a MOSFET.",
+            "type": "object",
+            "properties": {
+                "value": {
+                    "description": "Continuous current, in Amperes",
+                    "type": "number"
+                },
+                "temperature": {
+                    "description": "Case temperature of this rating, in Celsius",
+                    "type": "number"
+                }
+            },
+            "required": [
+                "value",
+                "temperature"
+            ],
+            "additionalProperties": false
+        },
+        "continuousCurrentRating": {
+            "title": "continuousCurrentRating",
+            "description": "Continuous current rating referred to the case, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the case temperature of each rating, one point per temperature.",
+            "oneOf": [
+                {
+                    "type": "number"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/currentRatingPoint"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                }
+            ]
         }
     }
 }
