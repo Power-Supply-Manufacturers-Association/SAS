@@ -1920,7 +1920,7 @@ def test_darlington_rejected_on_igbt(sas_validator):
 
 
 # ---------------------------------------------------------------------------
-# part.antiParallelDiode (ABT #2886, approved 2026-12-03): igbt only, boolean, optional
+# part.antiParallelDiode (ABT #2886, approved 2026-12-03): igbt and (2026-12-26) bjt only, boolean, optional
 # ---------------------------------------------------------------------------
 def _igbt(**part):
     return {"igbt": {"manufacturerInfo": {"name": "X", "datasheetInfo": {
@@ -1955,13 +1955,20 @@ def test_anti_parallel_diode_rejected_on_other_devices(sas_validator, device, ex
     assert_invalid(sas_validator, doc)
 
 
-def test_anti_parallel_diode_rejected_on_bjt(sas_validator):
-    assert_invalid(sas_validator, _bjt(antiParallelDiode=False))
+@pytest.mark.parametrize("value", [True, False])
+def test_bjt_anti_parallel_diode_boolean(sas_validator, value):
+    # Allowed since 2026-12-26: the integrated collector-emitter diode of a BJT.
+    assert_valid(sas_validator, _bjt(antiParallelDiode=value))
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_bjt_anti_parallel_diode_non_boolean_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _bjt(antiParallelDiode=value))
 
 
 # ---------------------------------------------------------------------------
 # igbt part.isolatedPackage / part.isolationVoltage and electrical.collectorEmitterClampVoltage
-# (approved 2026-12-20): optional, igbt only
+# (approved 2026-12-20): optional; the two part fields also on mosfet and diode since 2026-12-26
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("value", [True, False])
 def test_igbt_isolated_package_boolean(sas_validator, value):
@@ -1984,9 +1991,9 @@ def test_igbt_isolation_voltage_non_number_rejected(sas_validator, value):
 
 @pytest.mark.parametrize("field, value", [("isolatedPackage", True), ("isolationVoltage", 2500)])
 @pytest.mark.parametrize("device, example", [
-    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json"),
     ("module", "03_module_ff2mr12w3m1h.json"), ("thyristor", "08_thyristor_scr_bt151_500r.json"),
-    ("optocoupler", "11_optocoupler_vo617a_3.json"), ("jfet", "12_jfet_jfe150.json")])
+    ("optocoupler", "11_optocoupler_vo617a_3.json"), ("jfet", "12_jfet_jfe150.json"),
+    ("rfTransistor", "21_rftransistor_mrf101an.json")])
 def test_igbt_isolation_part_fields_rejected_on_other_devices(sas_validator, field, value, device, example):
     doc = _ex(example)
     assert_valid(sas_validator, doc)
@@ -2550,3 +2557,58 @@ def test_ambient_point_drain_current_stays_a_number(sas_validator):
     point = _mel(doc)["ambientRatings"][0]["points"][0]
     point["continuousDrainCurrent"] = [{"value": 9, "temperature": 25}]
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# Fields approved 2026-12-26: isolated package on MOSFET and diode, ratedOperatingModes,
+# collectorEmitterSaturationVge, antiParallelDiodeTechnology
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("device, example", [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json")])
+def test_isolated_package_on_mosfet_and_diode(sas_validator, device, example):
+    for good in ({"isolatedPackage": True, "isolationVoltage": 2500}, {"isolatedPackage": False}):
+        doc, mi = _device(device, example)
+        mi["datasheetInfo"]["part"].update(good)
+        assert_valid(sas_validator, doc)
+    for bad in ({"isolatedPackage": "yes"}, {"isolatedPackage": True, "isolationVoltage": "2500"}):
+        doc, mi = _device(device, example)
+        mi["datasheetInfo"]["part"].update(bad)
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("modes, ok", [
+    (["switching"], True), (["linear"], True), (["switching", "linear"], True),
+    ([], False), (["avalanche"], False), (["linear", "linear"], False), ("linear", False)])
+def test_mosfet_rated_operating_modes(sas_validator, mosfet_doc, modes, ok):
+    _mosfet_di(mosfet_doc)["part"]["ratedOperatingModes"] = modes
+    (assert_valid if ok else assert_invalid)(sas_validator, mosfet_doc)
+
+
+@pytest.mark.parametrize("device, example", [d for d in DEVICE_EXAMPLES if d[0] != "mosfet"])
+def test_rated_operating_modes_mosfet_only(sas_validator, device, example):
+    doc, mi = _device(device, example)
+    assert_valid(sas_validator, doc)
+    mi["datasheetInfo"]["part"]["ratedOperatingModes"] = ["linear"]
+    assert_invalid(sas_validator, doc)
+
+
+def test_igbt_saturation_gate_voltage(sas_validator):
+    assert_valid(sas_validator, _igbt_el(collectorEmitterSaturationVge=15))
+    for bad in ("15", None, {"nominal": 15}):
+        assert_invalid(sas_validator, _igbt_el(collectorEmitterSaturationVge=bad))
+
+
+@pytest.mark.parametrize("part, ok", [
+    ({"antiParallelDiode": True, "antiParallelDiodeTechnology": "SiC"}, True),
+    ({"antiParallelDiode": True, "antiParallelDiodeTechnology": "Si"}, True),
+    ({"antiParallelDiode": True, "antiParallelDiodeTechnology": "GaN"}, False),
+    ({"antiParallelDiode": False, "antiParallelDiodeTechnology": "SiC"}, False),
+    ({"antiParallelDiodeTechnology": "SiC"}, False)])
+def test_igbt_anti_parallel_diode_technology(sas_validator, part, ok):
+    (assert_valid if ok else assert_invalid)(sas_validator, _igbt(**part))
+
+
+def test_anti_parallel_diode_technology_igbt_only(sas_validator):
+    assert_valid(sas_validator, _bjt(antiParallelDiode=True))
+    assert_invalid(sas_validator, _bjt(antiParallelDiode=True, antiParallelDiodeTechnology="SiC"))

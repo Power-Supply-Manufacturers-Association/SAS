@@ -85,17 +85,13 @@
                                 "gateInterface": {
                                     "not": {}
                                 },
-                                "antiParallelDiode": {
-                                    "description": "True when the device conducts in reverse through a built-in diode across collector and emitter: a separate anti-parallel diode die in the same package, or the integrated diode of a reverse-conducting IGBT. False when the datasheet shows no such diode. Absent = not stated.",
-                                    "type": "boolean"
-                                },
-                                "isolatedPackage": {
-                                    "description": "True when the mounting tab or backside of the package is electrically isolated from the collector (for example ISOPLUS247, i4-PAK, TO-220FP / FullPak), as stated by the datasheet. False when the datasheet shows a non-isolated (collector-connected) tab. Absent = not stated. Never inferred from the part number or package name.",
-                                    "type": "boolean"
-                                },
-                                "isolationVoltage": {
-                                    "description": "Isolation test voltage between the isolated tab or backside and the terminals, RMS for 1 minute, in Volts, as stated by the datasheet. Meaningful together with isolatedPackage. Absent = not stated.",
-                                    "type": "number"
+                                "antiParallelDiodeTechnology": {
+                                    "description": "Material of the built-in anti-parallel diode. Only with antiParallelDiode true. Absent = not stated.",
+                                    "$ref": "./utils.json#/$defs/semiconductorMaterial",
+                                    "enum": [
+                                        "Si",
+                                        "SiC"
+                                    ]
                                 },
                                 "subType": {
                                     "enum": [
@@ -115,6 +111,18 @@
                                         "commonSource",
                                         "halfBridge"
                                     ]
+                                }
+                            },
+                            "dependentSchemas": {
+                                "antiParallelDiodeTechnology": {
+                                    "required": [
+                                        "antiParallelDiode"
+                                    ],
+                                    "properties": {
+                                        "antiParallelDiode": {
+                                            "const": true
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -171,6 +179,10 @@
                 "collectorEmitterSaturationIc": {
                     "type": "number",
                     "description": "I_C for V_CE(sat) spec in Amperes"
+                },
+                "collectorEmitterSaturationVge": {
+                    "type": "number",
+                    "description": "Gate-emitter voltage at which collectorEmitterSaturation is specified, in Volts"
                 },
                 "turnOnEnergy": {
                     "type": "number",
