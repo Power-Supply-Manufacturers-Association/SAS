@@ -1809,10 +1809,6 @@ def test_vsd_example_irf8736_valid(sas_validator):
     assert_valid(sas_validator, _load(EXAMPLES_DIR / VSD_EXAMPLE))
 
 
-def test_vsd_plain_number_still_valid(sas_validator, mosfet_doc):
-    assert_valid(sas_validator, _vsd(mosfet_doc, 0.85))
-
-
 @pytest.mark.parametrize("value", [
     {"maximum": 1.0},
     {"nominal": 0.85, "maximum": 1.2},
@@ -1833,11 +1829,11 @@ def test_vsd_conditions_on_a_die_valid(sas_validator, multi_die_doc):
 def build_vsd_negatives(mosfet_doc):
     """Negative cases as (rule, doc). The rule names the schema keyword that alone rejects the doc."""
     return [
-        ("minProperties", _vsd(copy.deepcopy(mosfet_doc), 0.85, {})),
-        ("additionalProperties", _vsd(copy.deepcopy(mosfet_doc), 0.85, {"sourceCurrent": 1.0, "drainCurrent": 1.0})),
+        ("minProperties", _vsd(copy.deepcopy(mosfet_doc), {"nominal": 0.85}, {})),
+        ("additionalProperties", _vsd(copy.deepcopy(mosfet_doc), {"nominal": 0.85}, {"sourceCurrent": 1.0, "drainCurrent": 1.0})),
         ("dependentRequired", _vsd(copy.deepcopy(mosfet_doc), None, dict(VSD_CONDITIONS))),
-        ("exclusiveMinimum", _vsd(copy.deepcopy(mosfet_doc), 0.85, {"sourceCurrent": -2.0})),
-        ("oneOf", _vsd(copy.deepcopy(mosfet_doc), "0.85 V")),
+        ("exclusiveMinimum", _vsd(copy.deepcopy(mosfet_doc), {"nominal": 0.85}, {"sourceCurrent": -2.0})),
+        ("dimensionWithTolerance type", _vsd(copy.deepcopy(mosfet_doc), "0.85 V")),
         ("dimensionWithTolerance anyOf", _vsd(copy.deepcopy(mosfet_doc), {})),
         ("dimensionWithTolerance additionalProperties", _vsd(copy.deepcopy(mosfet_doc), {"nominal": 0.85, "typical": 0.85})),
     ]
