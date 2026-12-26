@@ -1003,7 +1003,7 @@ json tvs_leaf(const json& peas, const json& ds, const SasLoweringRequest& rq, co
         fail(SasErrorReason::InvalidValue, {P + "standoffVoltage", P + "breakdownVoltage"},
              "TVS '" + name + "' stand-off voltage " + num(t.standoffVoltage) + " V is not below its breakdown voltage " +
              num(t.breakdownVoltage) + " V");
-    t.junctionCapacitance   = positive_value(el, "junctionCapacitance", name, false);
+    t.junctionCapacitance   = positive_value(el, "junctionCapacitance", name, true);     // a dimensionWithTolerance
     t.reverseLeakageCurrent = positive_value(el, "reverseLeakageCurrent", name, true);   // dwt (ruling 231)
     if (t.reverseLeakageCurrent) t.leakageResistance = t.standoffVoltage / *t.reverseLeakageCurrent;
     if (el.contains("forwardVoltage")) {

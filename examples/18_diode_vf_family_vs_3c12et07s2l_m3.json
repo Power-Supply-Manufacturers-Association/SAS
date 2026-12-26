@@ -20,7 +20,9 @@
           "forwardVoltageAt": 12,
           "reverseLeakageCurrent": {"nominal": 1e-05},
           "powerDissipation": 140,
-          "junctionCapacitance": 1.45e-10
+          "junctionCapacitance": {
+            "nominal": 1.45e-10
+          }
         },
         "thermal": {
           "junctionTemperatureMax": 175,

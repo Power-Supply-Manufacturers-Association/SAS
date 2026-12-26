@@ -342,7 +342,7 @@ enum class TvsForwardModel {
 struct TvsLowering {
     double breakdownVoltage;                     // BV = V_BR [V] (electrical.breakdownVoltage, resolved)
     double breakdownCurrent;                     // IBV = I_T [A] (electrical.zenerTestCurrent)
-    std::optional<double> junctionCapacitance;   // C_J [F] (electrical.junctionCapacitance) where printed: the CIAS
+    std::optional<double> junctionCapacitance;   // C_J [F] (electrical.junctionCapacitance, resolved) where printed: the CIAS
                                                  // emitter's CJO (at electrical.junctionCapacitanceVr where stated)
     double standoffVoltage;                      // V_RWM [V]
     std::optional<double> reverseLeakageCurrent; // I_R at V_RWM [A] where printed

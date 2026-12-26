@@ -68,7 +68,7 @@
           "reverseLeakageCurrent": {"nominal": 3.5e-05, "maximum": 0.0002},
           "reverseLeakageCurrentVoltage": 1200,
           "reverseLeakageCurrentJunctionTemperature": 25,
-          "junctionCapacitance": 2.042e-09,
+          "junctionCapacitance": {"nominal": 2.042e-09},
           "junctionCapacitanceVr": 0,
           "powerDissipation": 266
         },

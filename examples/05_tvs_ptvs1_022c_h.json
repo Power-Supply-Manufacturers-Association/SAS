@@ -63,7 +63,9 @@
           "clampingVoltage": 28,
           "clampingCurrent": 1000,
           "clampingWaveform": "8/20",
-          "junctionCapacitance": 2e-09
+          "junctionCapacitance": {
+            "nominal": 2e-09
+          }
         },
         "provenance": [
           {

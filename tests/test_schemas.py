@@ -2715,3 +2715,37 @@ def test_vsd_bare_number_refused(sas_validator, mosfet_doc):
     # Ruling 231 Q3: bodyDiodeForwardVoltage is a dimensionWithTolerance only (the plain-number branch is gone).
     assert_invalid(sas_validator, _vsd(mosfet_doc, 0.85))
     assert_valid(sas_validator, _vsd(mosfet_doc, {"nominal": 0.85}))
+
+
+# ---------------------------------------------------------------------------
+# Diode junction capacitance as a PEAS dimensionWithTolerance (DRAFT, not approved): a TYP-column-only
+# value is {"nominal": x}, a MAX-column-only value {"maximum": x}; a bare number no longer validates.
+# The design-requirement junctionCapacitance (inputs.designRequirements) stays a plain design value.
+# ---------------------------------------------------------------------------
+
+def test_typical_only_cj_example_pesd5v0l2bt_q(sas_validator):
+    doc = _ex("29_esd_typical_only_cj_pesd5v0l2bt_q.json")
+    el = _diode_di(doc)["electrical"]
+    assert el["junctionCapacitance"] == {"nominal": 7.5e-11}
+    assert el["junctionCapacitanceVr"] == 0.0
+    assert_valid(sas_validator, doc)
+
+
+def test_diode_cj_dimension(sas_validator, diode_doc):
+    el = _diode_di(diode_doc)["electrical"]
+    for good in ({"nominal": 7.5e-11}, {"maximum": 1.2e-10},
+                 {"minimum": 5e-11, "nominal": 7.5e-11, "maximum": 1e-10}):
+        el["junctionCapacitance"] = good
+        assert_valid(sas_validator, diode_doc)
+    for bad in (7.5e-11, {}, {"nominal": 7.5e-11, "typical": 7.5e-11}, "75p"):
+        el["junctionCapacitance"] = bad
+        assert_invalid(sas_validator, diode_doc)
+
+
+def test_diode_cj_vr_stays_a_number(sas_validator, diode_doc):
+    el = _diode_di(diode_doc)["electrical"]
+    el["junctionCapacitance"] = {"maximum": 1.2e-10}
+    el["junctionCapacitanceVr"] = 4.0
+    assert_valid(sas_validator, diode_doc)
+    el["junctionCapacitanceVr"] = {"nominal": 4.0}
+    assert_invalid(sas_validator, diode_doc)

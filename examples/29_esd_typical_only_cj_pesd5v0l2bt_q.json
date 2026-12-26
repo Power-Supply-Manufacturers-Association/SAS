@@ -1,0 +1,123 @@
+{
+  "diode": {
+    "manufacturerInfo": {
+      "name": "Nexperia",
+      "reference": "PESD5V0L2BT-Q",
+      "datasheetUrl": "https://assets.nexperia.com/documents/data-sheet/PESD5V0L2BT-Q.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "PESD5V0L2BT-Q",
+          "technology": "Si",
+          "series": "PESD",
+          "subType": "esd",
+          "dieConfiguration": "dual",
+          "case": "SOT23"
+        },
+        "electrical": {
+          "peakPulsePower": 350.0,
+          "peakPulsePowerWaveform": "8/20",
+          "peakPulseCurrent": 13.0,
+          "peakPulseCurrentWaveform": "8/20",
+          "standoffVoltage": 5.0,
+          "breakdownVoltage": {
+            "minimum": 7.0,
+            "nominal": 7.6,
+            "maximum": 8.2
+          },
+          "zenerTestCurrent": 0.005,
+          "clampingVoltage": 28.0,
+          "clampingCurrent": 13.0,
+          "reverseLeakageCurrent": {"nominal": 1e-06},
+          "polarity": "bidirectional",
+          "junctionCapacitance": {
+            "nominal": 7.5e-11
+          },
+          "junctionCapacitanceVr": 0.0
+        },
+        "thermal": {
+          "junctionTemperatureMax": 150.0,
+          "storageTemperature": {
+            "minimum": -65.0,
+            "maximum": 150.0
+          }
+        },
+        "mechanical": {
+          "case": "SOT23",
+          "assemblyType": "smt",
+          "pinout": [
+            {
+              "pin": "1",
+              "name": "K1",
+              "function": "cathode"
+            },
+            {
+              "pin": "2",
+              "name": "K2",
+              "function": "cathode"
+            },
+            {
+              "pin": "3",
+              "name": "CC",
+              "function": "other"
+            }
+          ]
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Nexperia data sheet",
+            "sourceUrl": "https://assets.nexperia.com/documents/data-sheet/PESD5V0L2BT-Q.pdf",
+            "retrievedDate": "2026-12-12",
+            "fields": [
+              "electrical.breakdownVoltage",
+              "electrical.clampingCurrent",
+              "electrical.clampingVoltage",
+              "electrical.peakPulseCurrent",
+              "electrical.peakPulseCurrentWaveform",
+              "electrical.peakPulsePower",
+              "electrical.peakPulsePowerWaveform",
+              "electrical.polarity",
+              "electrical.reverseLeakageCurrent",
+              "electrical.standoffVoltage",
+              "electrical.zenerTestCurrent",
+              "mechanical.assemblyType",
+              "mechanical.case",
+              "mechanical.pinout",
+              "part.case",
+              "part.dieConfiguration",
+              "part.partNumber",
+              "thermal.junctionTemperatureMax"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-12"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Nexperia datasheet",
+            "sourceUrl": "https://assets.nexperia.com/documents/data-sheet/PESD5V0L2BT-Q.pdf",
+            "retrievedDate": "2026-12-12",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-24",
+            "verificationMethod": "Printed in the datasheet tables: Tstg ",
+            "fields": [
+              "thermal.storageTemperature"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Nexperia data sheet",
+            "sourceUrl": "https://assets.nexperia.com/documents/data-sheet/PESD5V0L2BT-Q.pdf",
+            "retrievedDate": "2026-12-12",
+            "fields": [
+              "electrical.junctionCapacitance",
+              "electrical.junctionCapacitanceVr"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-26",
+            "verificationMethod": "Characteristics table: diode capacitance Cd, f = 1 MHz, VR = 0 V, Tamb = 25 C; MIN and MAX columns blank, TYP 75 pF"
+          }
+        ]
+      }
+    }
+  }
+}

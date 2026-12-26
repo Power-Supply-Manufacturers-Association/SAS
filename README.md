@@ -201,7 +201,7 @@ document.
 
 ### Diode (Rectifier, Schottky, SiC Schottky, Fast/Ultrafast, Zener, TVS, ESD)
 
-- **electrical** -- V_RRM, I_F(AV), V_F, I_FSM, t_rr, Q_rr, C_j, plus Zener fields (V_BR = V_Z, I_ZT, Z_ZT) and TVS/ESD fields (V_RWM, V_C, I_PP, P_PP, IEC 61000-4-2 contact/air ratings)
+- **electrical** -- V_RRM, I_F(AV), V_F, I_FSM, t_rr, Q_rr, C_j (t_rr and C_j are dimensionWithTolerance: typical in `nominal`, a MAX-only value as `{"maximum": x}`, a TYP-only one as `{"nominal": x}`), plus Zener fields (V_BR = V_Z, I_ZT, Z_ZT) and TVS/ESD fields (V_RWM, V_C, I_PP, P_PP, IEC 61000-4-2 contact/air ratings)
 - **modelParams** -- SPICE parameters: IS, N, RS, CJ0, VJ, M, TT, BV, IBV
 - **curves** -- V_F vs I_F, V_F vs T_j, I_R vs V_R, C_j vs V_R, thermal impedance, SOA
 
@@ -365,6 +365,7 @@ SAS/
 |   +-- 23_mosfet_integrated_driver_halfbridge_lmg2610.json  integrated-driver GaN half bridge, two dies
 |   +-- 24_mosfet_gan_switching_times_lmg3422r030.json  switching times as dimensionWithTolerance, t_f printed MAX-only ({"maximum": 2.1e-8})
 |   +-- 25_diode_sic_vf_leakage_c4d40120d.json  SiC Schottky: V_F / I_R typ + max with their T_j and V_R, I_FSM 10 ms half sine
+|   +-- 29_esd_typical_only_cj_pesd5v0l2bt_q.json  ESD diode whose sheet prints C_d TYP only ({"nominal": 7.5e-11} at V_R = 0 V)
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests

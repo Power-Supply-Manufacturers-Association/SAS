@@ -536,6 +536,28 @@ TEST_CASE("SAS TVS: the emitted card and leaf, checked without a simulator", "[s
     CHECK(n.leaf.at("components").size() == 1);
 }
 
+TEST_CASE("SAS TVS: junctionCapacitance is a dimensionWithTolerance, resolved like every other one", "[sas][tvs][cj]") {
+    // TEST INPUT (no I_T record in TAS prints C_J): 5.0SMDJ75A with C_J in the shapes SAS allows.
+    // A TYP-only value resolves to it; a MAX-only value to it; min/typ/max to the typical (PEAS resolver, NOMINAL).
+    for (const auto& [cj, want] : std::vector<std::pair<json, double>>{
+             {json{{"nominal", 1e-9}}, 1e-9},
+             {json{{"maximum", 1.5e-9}}, 1.5e-9},
+             {json{{"minimum", 0.5e-9}, {"nominal", 1e-9}, {"maximum", 1.5e-9}}, 1e-9}}) {
+        json rec = json::parse(k5_0SMDJ75A);
+        datasheet(rec, "diode")["electrical"]["junctionCapacitance"] = cj;
+        datasheet(rec, "diode")["electrical"]["junctionCapacitanceVr"] = 0.0;
+        const SAS::SasLowering l = SAS::sas_lower(rec, kReal, kCard25, "TVS1");
+        INFO(cj.dump());
+        CHECK(l.tvs->junctionCapacitance == std::optional<double>(want));
+        // The emitted card carries CJO = the resolved C_J at 0 V (needs the CIAS emitter to read the dimension too).
+        CHECK_THAT(card_line(emitted(l.leaf)), Catch::Matchers::ContainsSubstring(" CJO=" + std::string(want == 1e-9 ? "1e-09" : "1.5e-09")));
+    }
+    // An object with no bound is refused, typed, naming the field.
+    json bad = json::parse(k5_0SMDJ75A);
+    datasheet(bad, "diode")["electrical"]["junctionCapacitance"] = json::object();
+    CHECK_THROWS_AS(SAS::sas_lower(bad, kReal, kCard25, "TVS1"), SAS::SasConversionError);
+}
+
 TEST_CASE("SAS TVS: what the model needs and is not stated is refused with a typed reason", "[sas][tvs][typed]") {
     using R = SAS::SasErrorReason;
     // Diodes Inc. SMAJ75A (real): V_BR, I_T, V_RWM, I_R printed, but not whether it is uni- or bidirectional.

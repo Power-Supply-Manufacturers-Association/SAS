@@ -719,7 +719,7 @@ enforced by conditionals in the diode `datasheetInfo` (next section).
 | `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | s | t_rr -- reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). Small-signal and fast diodes mostly print a maximum only (Nexperia 1N4148W: t_rr 4 ns max = `{"maximum": 4e-9}`) |
 | `reverseRecoveryCharge` | number | C | Q_rr -- reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | — | Test conditions of this diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them (`dependentSchemas`) |
-| `junctionCapacitance` | number | F | C_j -- junction capacitance |
+| `junctionCapacitance` | [dimensionWithTolerance](#dimensionwithtolerance) | F | C_j / C_d / C_T -- junction (diode, terminal, total) capacitance at `junctionCapacitanceVr`; typical in `nominal`, printed min/max in `minimum`/`maximum`. A TYP-column-only value is `{"nominal": x}` (Nexperia PESD5V0L2BT-Q: C_d 75 pF typ at V_R = 0 V = `{"nominal": 7.5e-11}`), a MAX-column-only value is `{"maximum": x}`, never a nominal. Resolve with `resolve_dimensional_values` |
 | `junctionCapacitanceVr` | number | V | V_R at which C_j is measured |
 | `powerDissipation` | number | W | P_D max |
 | `clampingVoltage` | number | V | V_C for TVS/ESD, at `clampingCurrent` with `clampingWaveform`. Without `clampingCurrent` the record does not state the test current |
@@ -784,7 +784,7 @@ IEC 61000-4-5; typical V_C measured at I_PPM, 8/20 us), full document in
   "reverseLeakageCurrent": {"nominal": 1e-05},
   "peakPulseCurrent": 1000,  "peakPulseCurrentWaveform": "8/20",
   "clampingVoltage": 28,     "clampingCurrent": 1000, "clampingWaveform": "8/20",
-  "junctionCapacitance": 2e-09
+  "junctionCapacitance": {"nominal": 2e-09}
 }
 ```
 

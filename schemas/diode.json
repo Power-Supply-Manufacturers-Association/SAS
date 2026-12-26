@@ -788,8 +788,8 @@
                     "description": "Test conditions of this diode's reverseRecoveryCharge (and reverseRecoveryTime where printed on the same row). Present only beside at least one of them."
                 },
                 "junctionCapacitance": {
-                    "type": "number",
-                    "description": "C_j in Farads"
+                    "description": "Junction (diode / terminal / total) capacitance C_j, C_d, C_T of the part, at the reverse bias junctionCapacitanceVr. In F. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its TYP column is {\"nominal\": x} alone (Nexperia PESD5V0L2BT-Q: C_d 75 pF typ at V_R = 0 V, f = 1 MHz), one printed only in its MAX column is {\"maximum\": x} alone, never a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "junctionCapacitanceVr": {
                     "type": "number",
