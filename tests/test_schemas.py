@@ -2465,3 +2465,47 @@ def test_base_fields_accepted_by_every_device(sas_validator, device, example):
     di["part"]["aecQualification"] = {"standard": "Q101", "grade": 1}
     mechanical["pinout"] = [{"pin": 1}]
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# schemaVersion, and the vocabularies that are stated once
+# ---------------------------------------------------------------------------
+
+def test_schema_version_optional_on_design_document_and_bare_part(sas_validator, mosfet_doc):
+    bare = {"mosfet": copy.deepcopy(mosfet_doc["mosfet"])}
+    for doc in (mosfet_doc, bare):
+        assert_valid(sas_validator, doc)
+        doc["schemaVersion"] = "1.2.0"
+        assert_valid(sas_validator, doc)
+        doc["schemaVersion"] = "latest"
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("missing", ["inputs", "outputs"])
+def test_schema_version_does_not_excuse_half_a_design_document(sas_validator, mosfet_doc, missing):
+    mosfet_doc["schemaVersion"] = "1.2.0"
+    assert_valid(sas_validator, mosfet_doc)
+    del mosfet_doc[missing]
+    assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_schema_version_alone_is_not_a_document(sas_validator):
+    assert_invalid(sas_validator, {"schemaVersion": "1.2.0"})
+
+
+@pytest.mark.parametrize("value, ok", [("Ge", True), ("GaAs", True), ("InP", False)])
+def test_material_list_is_the_same_for_part_and_requirement(sas_validator, mosfet_doc, value, ok):
+    mosfet_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["technology"] = value
+    mosfet_doc["inputs"]["designRequirements"]["allowedTechnologies"] = ["Si"]
+    (assert_valid if ok else assert_invalid)(sas_validator, mosfet_doc)
+    mosfet_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["technology"] = "Si"
+    mosfet_doc["inputs"]["designRequirements"]["allowedTechnologies"] = [value]
+    (assert_valid if ok else assert_invalid)(sas_validator, mosfet_doc)
+
+
+def test_rf_power_kind_values(schemas, registry):
+    kind = Draft202012Validator(
+        {"$ref": "https://psma.com/sas/rfTransistor.json#/$defs/powerKind"}, registry=registry)
+    for value in ("continuousWave", "peak", "average"):
+        assert_valid(kind, value)
+    assert_invalid(kind, "pulsed")

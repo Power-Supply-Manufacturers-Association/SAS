@@ -75,6 +75,7 @@ vice versa:
 
 ```
 SAS.json
+  +-- schemaVersion    (optional) SAS release the document conforms to
   +-- inputs           ./inputs.json
   +-- oneOf (exactly one of):
   |     +-- mosfet     ./mosfet.json

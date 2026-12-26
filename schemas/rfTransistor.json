@@ -64,7 +64,7 @@
     "$defs": {
         "subType": {
             "title": "rfTransistorSubType",
-            "description": "Device structure, set ONLY where the datasheet prints it ('LDMOS', 'Lateral MOSFET', 'HEMT'); a sheet that says only 'GaN' leaves subType absent and states technology: GaN (Alf 2026-12-21). 'ldmos' = laterally diffused Si MOSFET (NXP MRF/A2V/AFV, Ampleon BLF/BLC/BLP/BLL LDMOS); 'vdmos' = vertical Si RF MOSFET (older MRF1xx); 'hemt' = high-electron-mobility transistor (GaN-on-SiC, GaN-on-Si, GaAs pHEMT). Requirement-side enums $ref this anchor.",
+            "description": "Device structure, set ONLY where the datasheet prints it ('LDMOS', 'Lateral MOSFET', 'HEMT'); a sheet that says only 'GaN' leaves subType absent and states technology: GaN. 'ldmos' = laterally diffused Si MOSFET (NXP MRF/A2V/AFV, Ampleon BLF/BLC/BLP/BLL LDMOS); 'vdmos' = vertical Si RF MOSFET (older MRF1xx); 'hemt' = high-electron-mobility transistor (GaN-on-SiC, GaN-on-Si, GaAs pHEMT). Requirement-side enums $ref this anchor.",
             "type": "string",
             "enum": [
                 "ldmos",
@@ -96,12 +96,7 @@
         "powerKind": {
             "title": "rfPowerKind",
             "description": "How an RF power figure is stated: 'continuousWave' (printed 'W CW'), 'peak' (printed 'W Peak', 'W PEP', peak envelope), 'average' (printed 'W Avg.').",
-            "type": "string",
-            "enum": [
-                "continuousWave",
-                "peak",
-                "average"
-            ]
+            "$ref": "https://psma.com/peas/utils.json#/$defs/rfPowerRating/properties/signal"
         },
         "impedance": {
             "title": "rfSeriesImpedance",
@@ -125,7 +120,7 @@
         },
         "datasheetInfo": {
             "title": "rfTransistorDatasheetInfo",
-            "description": "All information extracted from an RF power transistor datasheet. A record needs the datasheet: the DC electrical block (or one per die) is required, so a part known only from a maker's parametric page cannot be stored (Alf 2026-12-21).",
+            "description": "All information extracted from an RF power transistor datasheet. A record needs the datasheet: the DC electrical block (or one per die) is required, so a part known only from a maker's parametric page cannot be stored.",
             "type": "object",
             "additionalProperties": false,
             "properties": {

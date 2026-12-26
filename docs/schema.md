@@ -120,6 +120,7 @@ anywhere in the component data, and a `deviceType` key inside `part` is rejected
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `schemaVersion` | string (PEAS `schemaVersion`, semantic version) | No | SAS release the document conforms to. Absent = the latest release |
 | `inputs` | [inputs](#inputs) | See below | Design requirements and operating points for this semiconductor |
 | `mosfet` | [mosfet.json](#device-documents) | oneOf | MOSFET (Si, SiC, GaN, GaAs) |
 | `diode` | [diode.json](#device-documents) | oneOf | Diode (Schottky, ultrafast, SiC Schottky, Zener, TVS, ESD) |
@@ -137,7 +138,7 @@ Structural rules:
 - `oneOf`: exactly one of `mosfet` / `diode` / `igbt` / `bjt` / `thyristor` / `jfet` / `optocoupler` /
   `led` / `module` must be present.
 - `anyOf`: either **both** `inputs` and `outputs` are present (a full design document), or
-  the document has **only** the device field (`maxProperties: 1` — a bare part record).
+  **neither** is (a bare part record: the device field, with or without `schemaVersion`).
 - `additionalProperties: false` — no extra fields allowed at the top level.
 
 ---
@@ -1666,7 +1667,7 @@ Closed object of PEAS `curveOrFamily`.
 | `subType` | `ldmos` (laterally diffused Si MOSFET), `vdmos` (vertical Si RF MOSFET), `hemt` (GaN-on-SiC, GaN-on-Si, GaAs pHEMT) — set only where the sheet prints it |
 | `arrangement` | `singleEnded`, `pushPull`, `doherty`, `dualPath` — as the datasheet states it, never inferred from the part number or terminal count |
 | `signal` | `continuousWave`, `pulsed` (pulseWidth / dutyCycle state the pulse), `modulated` (named verbatim in signalDescription) |
-| `powerKind` | `continuousWave` ('W CW'), `peak` ('W Peak', 'W PEP'), `average` ('W Avg.') |
+| `powerKind` (the PEAS `rfPowerRating.signal` values) | `continuousWave` ('W CW'), `peak` ('W Peak', 'W PEP'), `average` ('W Avg.') |
 
 See `examples/21_rftransistor_mrf101an.json` (NXP MRF101AN, Technical Data Rev. 1, 05/2019).
 
@@ -1894,7 +1895,8 @@ same ten values), where it states the *required* device type.
 
 ### technology
 
-Semiconductor material technology (`part.technology`, required).
+Semiconductor material (`utils.json#/$defs/semiconductorMaterial`): `part.technology` (required) and
+the requirement-side `allowedTechnologies`.
 
 | Value | Description |
 |-------|-------------|

@@ -34,14 +34,7 @@
                     "type": "object",
                     "properties": {
                         "technology": {
-                            "type": "string",
-                            "enum": [
-                                "Si",
-                                "SiC",
-                                "GaN",
-                                "GaAs",
-                                "Ge"
-                            ]
+                            "$ref": "#/$defs/semiconductorMaterial"
                         },
                         "subType": {
                             "type": "string",
@@ -97,6 +90,17 @@
                         "technology"
                     ]
                 }
+            ]
+        },
+        "semiconductorMaterial": {
+            "description": "Semiconductor material of a die.",
+            "type": "string",
+            "enum": [
+                "Si",
+                "SiC",
+                "GaN",
+                "GaAs",
+                "Ge"
             ]
         },
         "dieConfiguration": {

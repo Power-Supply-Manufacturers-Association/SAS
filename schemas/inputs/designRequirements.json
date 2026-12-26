@@ -62,14 +62,7 @@
                     "description": "Subset of semiconductor process technologies acceptable for this design. Orthogonal to deviceType (a 'mosfet' can be Si / SiC / GaN; an 'igbt' can be Si or SiC).",
                     "type": "array",
                     "items": {
-                        "type": "string",
-                        "enum": [
-                            "Si",
-                            "SiC",
-                            "GaN",
-                            "GaAs",
-                            "Ge"
-                        ]
+                        "$ref": "../utils.json#/$defs/semiconductorMaterial"
                     },
                     "minItems": 1,
                     "uniqueItems": true

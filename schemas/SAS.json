@@ -6,6 +6,10 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+        "schemaVersion": {
+            "description": "The SAS release this document conforms to. Optional; if absent, the latest SAS release is assumed.",
+            "$ref": "https://psma.com/peas/utils.json#/$defs/schemaVersion"
+        },
         "inputs": {
             "description": "Design requirements and operating points for this semiconductor",
             "title": "inputs",
@@ -72,7 +76,10 @@
     },
     "anyOf": [
         { "required": ["inputs", "outputs"] },
-        { "maxProperties": 1 }
+        {
+            "description": "A bare part: neither inputs nor outputs.",
+            "not": { "anyOf": [ { "required": ["inputs"] }, { "required": ["outputs"] } ] }
+        }
     ],
     "oneOf": [
         {
