@@ -9,43 +9,23 @@
         "manufacturerInfo": {
             "title": "jfetManufacturerInfo",
             "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "name": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/name"
+            "allOf": [
+                {
+                    "$ref": "./utils.json#/$defs/manufacturerInfo"
                 },
-                "reference": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/reference"
-                },
-                "status": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/status"
-                },
-                "description": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/description"
-                },
-                "orderCode": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderCode"
-                },
-                "orderableCodes": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderableCodes"
-                },
-                "datasheetUrl": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/datasheetUrl"
-                },
-                "spiceModel": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/spiceModel"
-                },
-                "family": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/family"
-                },
-                "datasheetInfo": {
-                    "$ref": "#/$defs/datasheetInfo"
+                {
+                    "type": "object",
+                    "properties": {
+                        "datasheetInfo": {
+                            "$ref": "#/$defs/datasheetInfo"
+                        }
+                    },
+                    "required": [
+                        "datasheetInfo"
+                    ]
                 }
-            },
-            "required": [
-                "name",
-                "datasheetInfo"
-            ]
+            ],
+            "unevaluatedProperties": false
         },
         "distributorsInfo": {
             "description": "Where to buy this component",
@@ -131,7 +111,8 @@
                                 }
                             }
                         }
-                    ]
+                    ],
+                    "unevaluatedProperties": false
                 },
                 "electrical": {
                     "$ref": "#/$defs/electrical"

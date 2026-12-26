@@ -4,9 +4,28 @@
     "title": "SAS utils",
     "description": "Shared sub-schemas reused by every SAS per-type document (mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, module). Component-specific electricals, modelParams and curves live in the per-type files.",
     "$defs": {
+        "manufacturerInfo": {
+            "description": "Manufacturer info shared by every SAS device file: the PEAS manufacturerInfo without the two facts a SAS record states elsewhere (the product series in datasheetInfo.part.series, the data source in datasheetInfo.provenance). Open base: each device file adds its own datasheetInfo and seals the result with unevaluatedProperties: false.",
+            "allOf": [
+                {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo"
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "series": {
+                            "not": {}
+                        },
+                        "provenance": {
+                            "not": {}
+                        }
+                    }
+                }
+            ]
+        },
         "part": {
             "title": "semiconductorPart",
-            "description": "Part identification — shared across all semiconductor types. Extends the PEAS datasheetInfoPartBase with semiconductor-specific fields.",
+            "description": "Part identification shared by the SAS device files (led.json has its own). Extends the PEAS datasheetInfoPartBase with semiconductor-specific fields. Open base: each device file extends it by allOf, narrows or forbids the fields that do not apply to it, and seals the result with unevaluatedProperties: false.",
             "allOf": [
                 {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/datasheetInfoPartBase"
@@ -14,10 +33,6 @@
                 {
                     "type": "object",
                     "properties": {
-                        "partNumber": {},
-                        "series": {},
-                        "case": {},
-                        "description": {},
                         "technology": {
                             "type": "string",
                             "enum": [
@@ -78,7 +93,6 @@
                             "description": "How the switch is commanded. 'externalGate' = the FET's gate is a pin of the part, driven by an external driver (every discrete MOSFET). 'integratedDriver' = the gate driver is inside the package and the part is commanded through a logic input pin (IN, INL / INH, HI / LI); the internal gate is not a pin (TI LMG3624 SLUSFB7C p1, p7: IN thresholds 1.7-2.45 V; LMG3100R017 SLUSF82C p1). With 'integratedDriver', gateThresholdVoltage and totalGateCharge are not required and are written only when the sheet prints them for the internal FET (LMG3100R017 SLUSF82C p5: Q_g 20 nC at V_GS = 5 V); a logic-input threshold is never a gateThresholdVoltage. Absent = an external gate (the meaning of every record written before this field). Never inferred from the part number. MOSFET only: every other device file forbids it."
                         }
                     },
-                    "additionalProperties": false,
                     "required": [
                         "technology"
                     ]
@@ -148,7 +162,7 @@
         },
         "mechanical": {
             "title": "semiconductorMechanical",
-            "description": "Mechanical specs — extends PEAS datasheetInfoMechanical with a package case field.",
+            "description": "Mechanical specs: PEAS datasheetInfoMechanical (dimensions, weight, assembly type, pinout, land pattern) plus a package case field.",
             "allOf": [
                 {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/datasheetInfoMechanical"
@@ -156,29 +170,14 @@
                 {
                     "type": "object",
                     "properties": {
-                        "length": {},
-                        "width": {},
-                        "height": {},
-                        "diameter": {},
-                        "weight": {},
-                        "shapeType": {},
-                        "assemblyType": {},
                         "case": {
                             "type": "string",
                             "description": "Package name (TO-220, SOT-23, etc.) — mirrors part.case for convenience."
-                        },
-                        "pinout": {
-                            "description": "Per-terminal function map (shared PEAS type, hoisted 2026-08): (pin, name, function) triples — e.g. G/D/S plus kelvinSource on 4-lead packages. Same package does NOT imply same pinout (pin-swapped second sources exist).",
-                            "$ref": "https://psma.com/peas/utils.json#/$defs/pinout"
-                        },
-                        "landPattern": {
-                            "description": "Manufacturer-recommended PCB land pattern (shared PEAS type, hoisted 2026-08): pad centres, copper sizes and drills exactly as the datasheet's recommended-layout drawing publishes them.",
-                            "$ref": "https://psma.com/peas/utils.json#/$defs/landPattern"
                         }
-                    },
-                    "additionalProperties": false
+                    }
                 }
-            ]
+            ],
+            "unevaluatedProperties": false
         },
         "spiceModel": {
             "title": "spiceModel",

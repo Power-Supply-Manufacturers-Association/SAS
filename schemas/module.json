@@ -9,43 +9,23 @@
         "manufacturerInfo": {
             "title": "moduleManufacturerInfo",
             "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "name": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/name"
+            "allOf": [
+                {
+                    "$ref": "./utils.json#/$defs/manufacturerInfo"
                 },
-                "reference": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/reference"
-                },
-                "status": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/status"
-                },
-                "description": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/description"
-                },
-                "orderCode": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderCode"
-                },
-                "orderableCodes": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/orderableCodes"
-                },
-                "datasheetUrl": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/datasheetUrl"
-                },
-                "spiceModel": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/spiceModel"
-                },
-                "family": {
-                    "$ref": "https://psma.com/peas/utils.json#/$defs/manufacturerInfo/properties/family"
-                },
-                "datasheetInfo": {
-                    "$ref": "#/$defs/datasheetInfo"
+                {
+                    "type": "object",
+                    "properties": {
+                        "datasheetInfo": {
+                            "$ref": "#/$defs/datasheetInfo"
+                        }
+                    },
+                    "required": [
+                        "datasheetInfo"
+                    ]
                 }
-            },
-            "required": [
-                "name",
-                "datasheetInfo"
-            ]
+            ],
+            "unevaluatedProperties": false
         },
         "distributorsInfo": {
             "description": "Where to buy this component",
@@ -152,7 +132,8 @@
                                 }
                             }
                         }
-                    ]
+                    ],
+                    "unevaluatedProperties": false
                 },
                 "electrical": {
                     "$ref": "#/$defs/electrical"
@@ -330,8 +311,8 @@
         },
         "mechanical": {
             "title": "moduleMechanical",
-            "description": "Mechanical specs — extends PEAS datasheetInfoMechanical with a package case field and the module terminal style.",
-            "$comment": "Mirrors ./utils.json#/$defs/mechanical (which is closed and cannot be extended from here) plus terminalStyle.",
+            "description": "Mechanical specs: PEAS datasheetInfoMechanical (dimensions, weight, assembly type, pinout, land pattern) plus a package case field and the module terminal style.",
+            "$comment": "Built on the PEAS base and not on ./utils.json#/$defs/mechanical, because that definition is sealed and a sealed definition cannot take terminalStyle.",
             "allOf": [
                 {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/datasheetInfoMechanical"
@@ -339,13 +320,6 @@
                 {
                     "type": "object",
                     "properties": {
-                        "length": {},
-                        "width": {},
-                        "height": {},
-                        "diameter": {},
-                        "weight": {},
-                        "shapeType": {},
-                        "assemblyType": {},
                         "case": {
                             "type": "string",
                             "description": "Package name (SEMITRANS 2, EasyPACK 3B, 62 mm, ...) — mirrors part.case for convenience."
@@ -361,10 +335,10 @@
                                 "busbar"
                             ]
                         }
-                    },
-                    "additionalProperties": false
+                    }
                 }
-            ]
+            ],
+            "unevaluatedProperties": false
         },
         "curves": {
             "title": "moduleCurves",

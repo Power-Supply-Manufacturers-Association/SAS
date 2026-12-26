@@ -2400,3 +2400,68 @@ def test_thyristor_times_dimension(sas_validator, field):
     for bad in (7e-5, {}, {"maximum": 1e-4, "typical": 7e-5}):
         el[field] = bad
         assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# Shared blocks are PEAS bases extended by allOf and sealed with unevaluatedProperties: false
+# ---------------------------------------------------------------------------
+
+DEVICE_EXAMPLES = [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("diode", "02_diode_stps30l60ct.json"),
+    ("module", "03_module_ff2mr12w3m1h.json"), ("bjt", "06_bjt_dual_matched_ssm2212.json"),
+    ("thyristor", "08_thyristor_scr_bt151_500r.json"), ("optocoupler", "11_optocoupler_vo617a_3.json"),
+    ("jfet", "12_jfet_jfe150.json"), ("led", "17_led_ir_vsmb10941x01.json"),
+    ("rfTransistor", "21_rftransistor_mrf101an.json"), ("igbt", None)]
+
+
+def _device(device, example):
+    """The document of one device type and its manufacturerInfo (there is no IGBT example file)."""
+    doc = _ex(example) if example else _igbt()
+    return doc, doc[device]["manufacturerInfo"]
+
+
+PINOUT = [{"pin": "1", "name": "G", "function": "gate"}]
+
+
+@pytest.mark.parametrize("device, example", DEVICE_EXAMPLES)
+def test_shared_blocks_reject_unknown_keys(sas_validator, device, example):
+    for block in ("manufacturerInfo", "part", "mechanical"):
+        doc, mi = _device(device, example)
+        target = {"manufacturerInfo": lambda: mi,
+                  "part": lambda: mi["datasheetInfo"]["part"],
+                  "mechanical": lambda: mi["datasheetInfo"].setdefault("mechanical", {})}[block]()
+        assert_valid(sas_validator, doc)
+        target["madeUpKey"] = "x"
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device, example", DEVICE_EXAMPLES)
+def test_facts_with_another_home_rejected_in_manufacturer_info(sas_validator, device, example):
+    for key, value in (("series", "OptiMOS 5"), ("provenance", [{"source": "datasheet"}])):
+        doc, mi = _device(device, example)
+        assert_valid(sas_validator, doc)
+        mi[key] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device, example", DEVICE_EXAMPLES)
+def test_manufacturer_info_still_requires_name_and_datasheet(sas_validator, device, example):
+    for key in ("name", "datasheetInfo"):
+        doc, mi = _device(device, example)
+        mi.pop(key)
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device, example", DEVICE_EXAMPLES)
+def test_base_fields_accepted_by_every_device(sas_validator, device, example):
+    doc, mi = _device(device, example)
+    di = mi["datasheetInfo"]
+    di["part"]["aecQualification"] = {"standard": "Q101", "grade": 1}
+    mechanical = di.setdefault("mechanical", {})
+    mechanical.update(pinout=copy.deepcopy(PINOUT), assemblyType="pressPack")
+    assert_valid(sas_validator, doc)
+    di["part"]["aecQualification"] = "Q101"
+    assert_invalid(sas_validator, doc)
+    di["part"]["aecQualification"] = {"standard": "Q101", "grade": 1}
+    mechanical["pinout"] = [{"pin": 1}]
+    assert_invalid(sas_validator, doc)

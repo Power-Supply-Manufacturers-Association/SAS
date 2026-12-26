@@ -116,7 +116,7 @@ optocoupler records
 An SAS document carries `inputs`, **exactly one** of `{mosfet, diode, igbt, bjt, thyristor, jfet, optocoupler, led, module}`, and
 `outputs`. **The field name is the discriminator** — there is no `deviceType` property
 anywhere in the component data, and a `deviceType` key inside `part` is rejected
-(`additionalProperties: false`).
+(the part block is sealed).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -168,8 +168,10 @@ part whose only source is a simulation model — it does not require the
 
 ### manufacturerInfo
 
-Each device file builds its own closed `manufacturerInfo` by `$ref`-ing the field definitions
-of PEAS `utils.json#/$defs/manufacturerInfo`:
+Each device file extends SAS `utils.json#/$defs/manufacturerInfo` with its own `datasheetInfo` and
+seals the result with `unevaluatedProperties: false`. That shared definition is PEAS
+`utils.json#/$defs/manufacturerInfo` without `series` and `provenance`, which a SAS record states
+in `datasheetInfo.part.series` and `datasheetInfo.provenance`:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -184,7 +186,7 @@ of PEAS `utils.json#/$defs/manufacturerInfo`:
 | `family` | string | No | Manufacturer product family / product line (e.g. "CoolMOS C7") |
 | `datasheetInfo` | [datasheetInfo](#datasheetinfo) | **Yes** | All information extracted from the datasheet |
 
-`additionalProperties: false`
+`unevaluatedProperties: false`
 
 ### distributorsInfo
 
@@ -279,8 +281,10 @@ part's. See [bjtDie](#bjtdie).
 ### part
 
 `utils.json#/$defs/part` — extends PEAS `datasheetInfoPartBase` (which contributes
-`partNumber`, `series`, `case`, `description`) with semiconductor-specific fields. The
-extension layer is closed, so only the fields below are legal. **There is no `deviceType`
+`partNumber`, `series`, `case`, `description`, `aecQualification`) with semiconductor-specific
+fields. The shared definition is an open base; each device file narrows it, forbids the fields
+that do not apply and seals it with `unevaluatedProperties: false`, so only the fields below are
+legal. **There is no `deviceType`
 field** — the device type is the top-level field name.
 
 | Field | Type | Required | Description |
@@ -289,6 +293,7 @@ field** — the device type is the top-level field name.
 | `series` | string or null | No | Product series (e.g., "OptiMOS 5"); null where the part has no distinct series |
 | `case` | string | No | Package / case code (e.g., "TO-220", "SOT-23", "TO-263-3 (D2PAK)") |
 | `description` | string | No | Free-text part description as on the datasheet |
+| `aecQualification` | PEAS `aecQualification` | No | AEC standard and grade: `{standard*, grade}`, `standard` one of `Q100`, `Q101`, `Q102`, `Q103`, `Q104`, `Q200` |
 | `technology` | string (enum) | **Yes** | `"Si"`, `"SiC"`, `"GaN"`, `"GaAs"`, `"Ge"` |
 | `subType` | string (enum) | No | Per-device subtype — a **closed enum narrowed by each device file**, see [subType values](#subtype) |
 | `package` | string | No | Manufacturer's exact package designation (e.g. "PG-TDSON-8"); complements the generic `case` code |
@@ -338,10 +343,10 @@ Each device file's `datasheetInfo.part` narrows `subType` to a closed enum via `
 ### mechanical
 
 `utils.json#/$defs/mechanical` — extends PEAS `datasheetInfoMechanical` with a package
-`case` field plus optional `pinout` and `landPattern` (the **shared PEAS types**, hoisted
-2026-08: the per-terminal `(pin, name, function)` map — G/D/S, `kelvinSource` on 4-lead
-packages — and the manufacturer-recommended land pattern; no module defines its own variant
-of these types). The extension layer is closed. No required fields.
+`case` field and seals the result with `unevaluatedProperties: false`. The dimensions, weight,
+assembly type, `pinout` (the per-terminal `(pin, name, function)` map — G/D/S, `kelvinSource` on
+4-lead packages) and `landPattern` (the manufacturer-recommended land pattern) are the PEAS
+fields. No required fields.
 
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
@@ -351,7 +356,9 @@ of these types). The extension layer is closed. No required fields.
 | `diameter` | [dimensionWithTolerance](#dimensionwithtolerance) | No | metres | Body diameter (cylindrical parts) |
 | `weight` | number | No | kg | Component weight |
 | `shapeType` | string | No | -- | Package / body shape (e.g. "radial", "axial", "SMD") |
-| `assemblyType` | string (enum) | No | -- | PCB mounting type — PEAS [connectionType](#connectiontype-assemblytype): `pin`, `screw`, `smt`, `flyingLead`, `tht`, `pcbPad`, `chassis` |
+| `assemblyType` | string (enum) | No | -- | PCB mounting type — PEAS [connectionType](#connectiontype-assemblytype): `pin`, `screw`, `smt`, `flyingLead`, `tht`, `pcbPad`, `chassis`, `pressPack` |
+| `pinout` | array of PEAS `pin` | No | -- | Per-terminal function map |
+| `landPattern` | PEAS `landPattern` | No | -- | Manufacturer-recommended PCB land pattern |
 | `case` | string | No | -- | Package name (TO-220, SOT-23, etc.) — mirrors `part.case` for convenience |
 
 Note the dimensions are `dimensionWithTolerance` objects (e.g. `{"nominal": 0.0103}`), not
@@ -1411,8 +1418,8 @@ data — this block is their canonical home. For IGBT-technology modules, leave 
 
 ### moduleMechanical
 
-Same shape as the shared [mechanical](#mechanical) section (PEAS `datasheetInfoMechanical`
-plus `case`), with one extra field:
+Same shape as the shared [mechanical](#mechanical) section (PEAS `datasheetInfoMechanical`,
+`pinout` and `landPattern` included, plus `case`), with one extra field:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
