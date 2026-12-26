@@ -577,7 +577,7 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
         json bel;
         bel["reverseVoltage"] = el.at("drainSourceVoltage");
         bel["forwardCurrent"] = iRated;
-        bel["forwardVoltage"] = vClamp;
+        bel["forwardVoltage"] = json{{"nominal", vClamp}};   // a PEAS dimensionWithTolerance (ruling 231)
         bel["forwardVoltageAt"] = iRated;
         dbody = embedded_diode_atom(dev, bel, curve_json(bd, "Forward current [A]", "Forward voltage [V]"));
         // The card itself (decision 10, 2026-12-08 evening): IS, N, RS fitted to the curve over [0.1 I_S, I_S].
@@ -892,17 +892,26 @@ DiodePointCard diode_point_card(const json& ds, const std::string& name, const S
         fail(SasErrorReason::InvalidRequest, {"standIn"},
              "diode '" + name + "' has a forward curve: it is lowered from the curve, not from a stand-in");
     const json& el = ds.at("electrical");
-    auto value = [&](const char* key) {
+    // V_F is a PEAS dimensionWithTolerance (ruling 231), resolved NOMINAL (nominal -> mid of min/max -> max -> min);
+    // its test current I_F is a plain number.
+    auto value = [&](const char* key, bool dimension) {
         if (!el.contains(key))
             fail(SasErrorReason::MissingField, {P + key}, "diode '" + name + "' states no electrical." + key +
                  "; the one-point card needs the printed V_F and the I_F it is printed at");
         const json& x = el.at(key);
-        if (!x.is_number() || !std::isfinite(x.get<double>()) || !(x.get<double>() > 0.0))
+        bool numeric = x.is_number();
+        double v = numeric ? x.get<double>() : 0.0;
+        if (dimension && !numeric) {
+            try { v = PEAS::resolve_dimensional_values(x, PEAS::DimensionalValues::NOMINAL); numeric = true; }
+            catch (const std::exception&) { numeric = false; }   // no numeric bound: refused below, naming the field
+        }
+        if (!numeric || !std::isfinite(v) || !(v > 0.0))
             fail(SasErrorReason::InvalidValue, {P + key}, "diode '" + name + "' electrical." + key +
                  " is not a positive number: " + x.dump());
-        return x.get<double>();
+        return v;
     };
-    DiodePointCard c{value("forwardVoltage"), value("forwardVoltageAt"), 0.0, IDEAL_DIODE_N, IDEAL_DIODE_RS};
+    DiodePointCard c{value("forwardVoltage", true), value("forwardVoltageAt", false), 0.0, IDEAL_DIODE_N,
+                     IDEAL_DIODE_RS};
     const double vj = c.forwardVoltage - c.seriesResistance * c.forwardCurrent;
     c.saturationCurrent = c.forwardCurrent / std::expm1(vj / (c.emissionCoefficient * IDEAL_DIODE_VT));
     if (!(c.saturationCurrent >= std::numeric_limits<double>::min()) || !std::isfinite(c.saturationCurrent))
@@ -995,7 +1004,7 @@ json tvs_leaf(const json& peas, const json& ds, const SasLoweringRequest& rq, co
              "TVS '" + name + "' stand-off voltage " + num(t.standoffVoltage) + " V is not below its breakdown voltage " +
              num(t.breakdownVoltage) + " V");
     t.junctionCapacitance   = positive_value(el, "junctionCapacitance", name, false);
-    t.reverseLeakageCurrent = positive_value(el, "reverseLeakageCurrent", name, false);
+    t.reverseLeakageCurrent = positive_value(el, "reverseLeakageCurrent", name, true);   // dwt (ruling 231)
     if (t.reverseLeakageCurrent) t.leakageResistance = t.standoffVoltage / *t.reverseLeakageCurrent;
     if (el.contains("forwardVoltage")) {
         if (!el.contains("forwardVoltageAt"))
@@ -1337,7 +1346,7 @@ json optocoupler_leaf(const json& peas, const PEAS::Fidelity& fidelity, const Sa
     json led;
     led["reverseVoltage"] = el.at("inputReverseVoltageMax");
     led["forwardCurrent"] = el.at("inputForwardCurrentMax");
-    led["forwardVoltage"] = vf;
+    led["forwardVoltage"] = json{{"nominal", vf}};   // a PEAS dimensionWithTolerance (ruling 231)
     led["forwardVoltageAt"] = ifTest;
 
     // Collector current: the CTR-scaled LED current, limited in saturation by the Vce(sat)-at-Ic(sat)

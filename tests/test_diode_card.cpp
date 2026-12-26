@@ -301,6 +301,61 @@ TEST_CASE("SAS diode stand-in: a diode without a curve runs through its own prin
     CHECK(refusal([&] { SAS::request_from_json(bad); }) == R::InvalidRequest);
 }
 
+TEST_CASE("SAS diode stand-in: V_F as a dimensionWithTolerance builds the same card as the bare value",
+          "[sas][diodecard][standin][vfdwt]") {
+    // Ruling 231 (Alf 2026-12-26): electrical.forwardVoltage is a PEAS dimensionWithTolerance, resolved NOMINAL.
+    // TEST INPUT (B520C's own I_F = 5 A, V_F set to 1.5 V): {nominal 1.5, maximum 1.8} and the bare 1.5 the record
+    // carried before the migration give the same one-point card, and so do {minimum 1.2, maximum 1.8} (the mid).
+    using R = SAS::SasErrorReason;
+    const SAS::SasLoweringRequest point = kCard25.with_stand_in(SAS::SemiconductorStandIn::DIODE_FORWARD_POINT);
+    auto lower_with = [&](const json& vf) {
+        json d = json::parse(kB520C);
+        datasheet(d, "diode")["electrical"]["forwardVoltage"] = vf;
+        return SAS::sas_lower(d, kReal, point, "D1");
+    };
+    const SAS::SasLowering bare = lower_with(1.5);
+    REQUIRE(bare.diodePointCard.has_value());
+    CHECK(bare.diodePointCard->forwardVoltage == 1.5);
+    CHECK(bare.diodePointCard->forwardCurrent == 5.0);
+    for (const json& vf : {json{{"nominal", 1.5}, {"maximum", 1.8}}, json{{"minimum", 1.2}, {"maximum", 1.8}}}) {
+        INFO(vf.dump());
+        const SAS::SasLowering dwt = lower_with(vf);
+        REQUIRE(dwt.diodePointCard.has_value());
+        CHECK(dwt.diodePointCard->forwardVoltage == bare.diodePointCard->forwardVoltage);
+        CHECK(dwt.diodePointCard->forwardCurrent == bare.diodePointCard->forwardCurrent);
+        CHECK(dwt.diodePointCard->saturationCurrent == bare.diodePointCard->saturationCurrent);
+        CHECK(dwt.diodePointCard->emissionCoefficient == bare.diodePointCard->emissionCoefficient);
+        CHECK(dwt.diodePointCard->seriesResistance == bare.diodePointCard->seriesResistance);
+        CHECK(find_component(dwt.leaf, "D").at("semiconductor").at("diode").at("manufacturerInfo").at("datasheetInfo")
+                  .at("modelParams") == find_component(bare.leaf, "D").at("semiconductor").at("diode")
+                                            .at("manufacturerInfo").at("datasheetInfo").at("modelParams"));
+    }
+    // A maximum alone is the value the resolver gives (1.8 V), not the bare 1.5 V card.
+    CHECK(lower_with(json{{"maximum", 1.8}}).diodePointCard->forwardVoltage == 1.8);
+    // An object with no bound is refused with a typed reason naming the field.
+    CHECK(refusal([&] { lower_with(json::object()); }) == R::InvalidValue);
+}
+
+TEST_CASE("SAS TVS: I_R as a dimensionWithTolerance gives the same leakage resistor as the bare value",
+          "[sas][tvs][irdwt]") {
+    // Ruling 231: electrical.reverseLeakageCurrent is a PEAS dimensionWithTolerance, resolved NOMINAL. 5.0SMDJ75A
+    // carries I_R {nominal 5e-6}; TEST INPUT: the bare 5e-6 it carried before the migration and {nominal 5e-6,
+    // maximum 1e-5} give R = V_RWM / I_R = 75 / 5e-6 = 1.5e7 ohm.
+    auto lower_with = [&](const json& ir) {
+        json d = json::parse(k5_0SMDJ75A);
+        datasheet(d, "diode")["electrical"]["reverseLeakageCurrent"] = ir;
+        return SAS::sas_lower(d, kReal, kCard25, "TVS1");
+    };
+    const SAS::SasLowering bare = lower_with(5e-6);
+    const SAS::SasLowering dwt = lower_with(json{{"nominal", 5e-6}, {"maximum", 1e-5}});
+    REQUIRE(bare.tvs.has_value());
+    REQUIRE(dwt.tvs.has_value());
+    CHECK(dwt.tvs->reverseLeakageCurrent == bare.tvs->reverseLeakageCurrent);
+    CHECK(dwt.tvs->leakageResistance == bare.tvs->leakageResistance);
+    CHECK(rel_near(*dwt.tvs->leakageResistance, 1.5e7, 1e-12));
+    CHECK(find_component(dwt.leaf, "Rleak") == find_component(bare.leaf, "Rleak"));   // the record atom differs only by the stored I_R
+}
+
 TEST_CASE("SAS diode card: the single-point card the fit replaces misses the curves (root cause)", "[sas][diodecard]") {
     // The card CIAS built before from one point, IS = I0 exp(-Vf/Vt), N = 1, RS = 1e-6, against the same curves and
     // the same bound: every one is refused by DIODE_CARD_MAX_RELATIVE_ERROR. Values from diodecard_expected.py.
