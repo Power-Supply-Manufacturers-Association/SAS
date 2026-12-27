@@ -249,7 +249,7 @@
             "type": "object",
             "properties": {
                 "value": {
-                    "description": "Continuous current, in Amperes",
+                    "description": "Continuous current, in Amperes, with the printed sign, as in the plain-number form: negative for a P-channel MOSFET (I_D, I_S), positive for an N-channel MOSFET or an IGBT",
                     "type": "number"
                 },
                 "temperature": {
@@ -273,7 +273,7 @@
         },
         "continuousCurrentRating": {
             "title": "continuousCurrentRating",
-            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. A point is case-referred (T_C) unless its reference is 'heatsink' (rated at heatsink temperature T_H) or 'junction' (rated at junction temperature T_J).",
+            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. Point values keep the printed sign exactly as the plain number does (negative for a P-channel MOSFET). A point is case-referred (T_C) unless its reference is 'heatsink' (rated at heatsink temperature T_H) or 'junction' (rated at junction temperature T_J).",
             "oneOf": [
                 {
                     "type": "number"
