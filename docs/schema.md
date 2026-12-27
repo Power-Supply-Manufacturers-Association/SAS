@@ -661,10 +661,14 @@ Q_gd are almost always printed once.
 `totalGateCharge` + `totalGateChargeVgs`, `gateSourceCharge`, `gateDrainCharge`) are unchanged and stay the values
 a consumer reads when it does not choose a gate drive. The arrays are optional and change no required set. When an
 array is present, Blade Runner checks that each headline value equals one point: every end the headline
-`onResistance` states is the same end of one point at the headline's V_GS (and I_D, where both state it); a headline
-charge (a plain number) is one printed end of the same quantity of one point, at `totalGateChargeVgs` where it is
-stated. It also checks that no two points share their conditions, that every printed value is positive, and flags as
-suspicious an R_DS(on) that rises as |V_GS| rises at the same I_D and T_J. A point carries only the conditions the
+`onResistance` states is the same end of one point at the headline's V_GS (and I_D, where both state it); the headline
+`totalGateCharge` (a plain number) is one printed end of the Q_g of one point, at `totalGateChargeVgs` where it is
+stated. The headline `gateSourceCharge` / `gateDrainCharge` carry no V_GS of their own, so they are written into a
+point only from a sheet that prints them on that point's test row (never borrowed from Q_g's V_GS); once a point
+carries Q_gs (or Q_gd), the headline must be one printed end of it. It also checks that no two points share their
+conditions (an R_DS(on) point is keyed on V_GS + I_D + T_J, so the 25 °C and 125 °C rows at one V_GS are two points;
+a gate-charge point on V_GS + V_DS + I_D, each compared as stated-or-absent), that every printed value is positive,
+and flags as suspicious an R_DS(on) that rises as |V_GS| rises at the same I_D and T_J. A point carries only the conditions the
 datasheet prints for its row; absent means not printed, never inferred. A consumer with its own gate drive picks the
 point at that V_GS.
 
