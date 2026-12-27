@@ -64,7 +64,14 @@
               "sourceCurrent": 1500,
               "gateSourceVoltage": -5,
               "junctionTemperature": 25
-            }
+            },
+            "bodyDiodeContinuousCurrent": [
+              {
+                "value": 870,
+                "temperature": 45,
+                "reference": "heatsink"
+              }
+            ]
           },
           "switchingEnergy": {
             "turnOnEnergy": 0.305,
@@ -137,6 +144,7 @@
               "electrical.switch.fallTime",
               "electrical.switch.bodyDiodeForwardVoltage",
               "electrical.switch.bodyDiodeForwardVoltageTestConditions",
+              "electrical.switch.bodyDiodeContinuousCurrent",
               "electrical.switchingEnergy.turnOnEnergy",
               "electrical.switchingEnergy.turnOffEnergy",
               "electrical.switchingEnergy.reverseRecoveryEnergy",
@@ -156,7 +164,7 @@
               "mechanical.weight",
               "mechanical.terminalStyle"
             ],
-            "verificationMethod": "I_D,DC 1000 A printed at T_vj = 175 C, V_GS = 15 V, T_H = 45 C (heatsink), Table 'Maximum rated values'."
+            "verificationMethod": "I_D,DC 1000 A printed at T_vj = 175 C, V_GS = 15 V, T_H = 45 C (heatsink), Table 'Maximum rated values'. I_SD (DC body diode forward current) 870 A at T_vj = 175 C, V_GS = -5 V, T_H = 45 C (heatsink)."
           }
         ]
       }

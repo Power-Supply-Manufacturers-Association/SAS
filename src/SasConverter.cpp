@@ -351,6 +351,40 @@ double rated_current(const json& el, const char* key, const std::string& name, c
     return i;
 }
 
+// The T_C = 25 C rating of a SAS continuousCurrentRating field (bodyDiodeContinuousCurrent, Alf 2026-12-27): a bare
+// number is that rating (rated_current); a list of {value, temperature, reference?} points yields its CASE point at
+// 25 C. A heatsink (T_H) or junction (T_J) point is never a case rating and a case point at another temperature is not
+// the 25 C one: a list without a case point at 25 C is refused InvalidValue, never derated or substituted. An unknown
+// reference, a malformed point or two different case ratings at 25 C are refused InvalidValue too.
+double rated_current_case_25c(const json& el, const char* key, const std::string& name, const std::string& why) {
+    if (!el.contains(key) || !el.at(key).is_array()) return rated_current(el, key, name, why);
+    const std::string f = std::string("manufacturerInfo.datasheetInfo.electrical.") + key;
+    const std::string who = "'" + name + "' electrical." + key;
+    std::optional<double> at25;
+    for (const json& p : el.at(key)) {
+        if (!p.is_object() || !p.contains("value") || !p.contains("temperature") || !p.at("value").is_number() ||
+            !p.at("temperature").is_number())
+            fail(SasErrorReason::InvalidValue, {f}, who + " has a point that is not {value, temperature} numbers");
+        bool isCase = true;
+        if (p.contains("reference")) {
+            const json& r = p.at("reference");
+            if (r == "case") isCase = true;
+            else if (r == "heatsink" || r == "junction") isCase = false;
+            else fail(SasErrorReason::InvalidValue, {f}, who + " has a point whose reference is not case, heatsink or junction");
+        }
+        if (!isCase || p.at("temperature").get<double>() != 25.0) continue;
+        const double v = p.at("value").get<double>();
+        if (at25 && *at25 != v) fail(SasErrorReason::InvalidValue, {f}, who + " states two different ratings at Tc = 25 C");
+        at25 = v;
+    }
+    if (!at25)
+        fail(SasErrorReason::InvalidValue, {f}, who + " states no case-referred rating at Tc = 25 C (a heatsink or "
+             "junction point is not one), " + why);
+    if (!(*at25 > 0.0) || !std::isfinite(*at25))
+        fail(SasErrorReason::InvalidValue, {f}, who + " at Tc = 25 C is not a positive current");
+    return *at25;
+}
+
 // The PEAS behavioral piecewiseLinearDiode atom (S10, peas.json; pins anode, cathode).
 json make_pwl_diode_atom(const LinearDiodeFit& fit, const DiodeOffState& off) {
     json o;
@@ -503,8 +537,8 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     const bool stated = el.contains("bodyDiodeContinuousCurrent");
     const FitCurrentSource iSource = stated ? FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT
                                             : FitCurrentSource::BODY_DIODE_CURVE_LAST_POINT;
-    const double iRated = stated ? rated_current(el, "bodyDiodeContinuousCurrent", name,
-                                                 "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)")
+    const double iRated = stated ? rated_current_case_25c(el, "bodyDiodeContinuousCurrent", name,
+                                                          "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)")
                                  : bd.xy.x.back();
     const LinearDiodeFit fit = fit_vf_rd(bd, iRated, iSource, bdField, name);
     const double vClamp = fit.forwardVoltage + fit.resistance * iRated;

@@ -462,8 +462,8 @@
                     "description": "Test conditions of bodyDiodeForwardVoltage. Present only beside it."
                 },
                 "bodyDiodeContinuousCurrent": {
-                    "type": "number",
-                    "description": "I_S in Amperes"
+                    "description": "Continuous source current I_S (body diode conducting) in Amperes. Same type as continuousDrainCurrent: a plain number means the rating at Tc=25C; a list of points states the temperature of each rating, case-referred (T_C) unless a point's reference is 'heatsink' (T_H; Infineon XHP 'I_S 870 A at T_H = 45 C') or 'junction' (T_J). A heatsink- or junction-referred rating is not a case rating and is never written as a plain number. A rating at an AMBIENT temperature goes in ambientRatings.",
+                    "$ref": "./utils.json#/$defs/continuousCurrentRating"
                 },
                 "reverseRecoveryTime": {
                     "description": "Body-diode reverse-recovery time t_rr, at reverseRecoveryTestConditions. In s. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed minimum / maximum in minimum / maximum; a value the sheet prints only in its MAX column is written {\"maximum\": x} alone, never as a nominal. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key.",

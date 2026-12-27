@@ -2918,6 +2918,8 @@ def test_heatsink_example_validates(sas_validator):
     assert_valid(sas_validator, doc)
     assert _di(doc)["electrical"]["switch"]["continuousDrainCurrent"] == [
         {"value": 1000, "temperature": 45, "reference": "heatsink"}]
+    assert _di(doc)["electrical"]["switch"]["bodyDiodeContinuousCurrent"] == [
+        {"value": 870, "temperature": 45, "reference": "heatsink"}]
 
 
 GOOD_REFERENCED = [[{"value": 1000, "temperature": 45, "reference": "heatsink"}],
@@ -3013,3 +3015,39 @@ def test_igbt_collector_current_point_junction_accepted(sas_validator, value):
 @pytest.mark.parametrize("value", BAD_JUNCTION)
 def test_igbt_collector_current_point_junction_rejected(sas_validator, value):
     assert_invalid(sas_validator, _igbt_with_current(value))
+
+
+# ---------------------------------------------------------------------------
+# bodyDiodeContinuousCurrent takes the continuousCurrentRating shape (Alf 2026-12-27): Infineon XHP prints
+# "I_S 870 A at T_H = 45 C". The ambientRatings point keeps its number-only I_S (a T_A row).
+# ---------------------------------------------------------------------------
+
+GOOD_BODY_DIODE = [46, [{"value": 870, "temperature": 45, "reference": "heatsink"}],
+                   [{"value": 46, "temperature": 25}, {"value": 30, "temperature": 100, "reference": "case"}],
+                   [{"value": 40, "temperature": 25, "reference": "junction"}]]
+BAD_BODY_DIODE = [[], "46", [{"value": 870, "temperature": 45, "reference": "ambient"}],
+                  [{"value": 870, "reference": "heatsink"}], [{"value": 870, "temperature": 45, "note": "x"}]]
+
+
+@pytest.mark.parametrize("value", GOOD_BODY_DIODE)
+def test_body_diode_current_number_or_points(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_BODY_DIODE)
+def test_body_diode_current_malformed_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+def test_ambient_point_body_diode_current_stays_a_number(sas_validator):
+    doc = _ex("13_mosfet_ambient_only_si4896dy.json")
+    assert_valid(sas_validator, doc)
+    pts = _mel(doc)["ambientRatings"][0]["points"]
+    pts[0]["bodyDiodeContinuousCurrent"] = 2.8
+    assert_valid(sas_validator, doc)
+    pts[0]["bodyDiodeContinuousCurrent"] = [{"value": 2.8, "temperature": 25}]
+    assert_invalid(sas_validator, doc)

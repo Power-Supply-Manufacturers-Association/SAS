@@ -511,7 +511,7 @@ rating. See `examples/28_mosfet_junction_rating_lmg3410r070.json`.
 | `fallTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_f -- fall time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). TI LMG3422R030 (SNOSDA7G p9) prints t_f 21 ns in the MAX column only: `{"maximum": 2.1e-8}` |
 | `bodyDiodeForwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage: typical in `nominal`, the printed `minimum`/`maximum`; a sheet printing only a maximum is `{"maximum": x}`. A bare number is refused since ruling 231 (2026-12-26). Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
 | `bodyDiodeForwardVoltageTestConditions` | [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions) | No | — | Test conditions of `bodyDiodeForwardVoltage`. Requires `bodyDiodeForwardVoltage` |
-| `bodyDiodeContinuousCurrent` | number | No | A | I_S -- body diode continuous current |
+| `bodyDiodeContinuousCurrent` | number or array of `{value, temperature, reference?}` | No | A | I_S -- body diode continuous current. Same type as `continuousDrainCurrent`: a plain number is the rating at T_c=25C; a list states the temperature of each rating, case (absent), `heatsink` (T_H, Infineon XHP "I_S 870 A at T_H = 45 °C") or `junction` (T_J). A heatsink or junction point is never a case rating. The `ambientRatings` point keeps its own number-only `bodyDiodeContinuousCurrent` (a T_A row) |
 | `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_rr -- body diode reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
 | `reverseRecoveryCharge` | number | No | C | Q_rr -- body diode reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | No | — | Test conditions of the body diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them |
@@ -764,7 +764,9 @@ sheet plots the characteristic at several conditions (e.g. `rdsOnVsId` at severa
 | `soa` | V_DS (V) | I_D (A) | Safe Operating Area boundary |
 | `thermalImpedance` | pulse width (s) | Z_th(j-c) (K/W) | Transient thermal impedance |
 
-The `*_to_cias` lowering fits the body diode over 10 to 100 % of `bodyDiodeContinuousCurrent`. Where a record states no
+The `*_to_cias` lowering fits the body diode over 10 to 100 % of `bodyDiodeContinuousCurrent` (in the list form its
+case point at T_c = 25 °C; a list without one, e.g. only heatsink or junction points, is refused `InvalidValue`, never
+substituted). Where a record states no
 such rating (Texas Instruments prints none), the last drawn current of `bodyDiodeVf` takes its place, and the lowering
 reports that with the typed label `BODY_DIODE_CURVE_LAST_POINT`.
 

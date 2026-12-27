@@ -1657,3 +1657,39 @@ TEST_CASE("SAS mosfet onResistance as a dimensionWithTolerance reaches the emitt
         CHECK(e.reason() == CIAS::CiasConversionReason::InvalidValue);
     }
 }
+
+// SAS mosfet bodyDiodeContinuousCurrent takes the continuousCurrentRating shape (Alf 2026-12-27): the I_S of the
+// body-diode fit is the CASE rating at Tc = 25 C. A heatsink / junction point is never one, and is not substituted.
+TEST_CASE("SAS DATASHEET MOSFET body-diode I_S from a point list: only the case point at 25 C", "[sas][wp0a2][mosfet][is-points]") {
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    // The same 46 A as a case point beside a heatsink and a junction point: the lowering is the bare-number one.
+    json listed = ipp045_with_body_diode();
+    ds_of(listed, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(
+        R"([{"value":46,"temperature":25},{"value":30,"temperature":100,"reference":"case"},
+            {"value":80,"temperature":25,"reference":"heatsink"},{"value":90,"temperature":25,"reference":"junction"}])");
+    const SAS::SasLowering l = SAS::sas_lower(listed, real, kCard);
+    CHECK(l.bodyDiode->ratedCurrent == 46.0);
+    CHECK(l.bodyDiode->ratedCurrentSource == SAS::FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT);
+    const SAS::SasLowering bare = SAS::sas_lower(ipp045_with_body_diode(), real, kCard);
+    CHECK(l.bodyDiode->forwardVoltage == bare.bodyDiode->forwardVoltage);
+    CHECK(l.bodyDiode->resistance == bare.bodyDiode->resistance);
+    CHECK(l.coss->belowZeroVoltage == bare.coss->belowZeroVoltage);
+    // Only heatsink / junction points (or a case point at 100 C): no case rating at 25 C, refused, never substituted.
+    for (const char* only : {R"([{"value":46,"temperature":25,"reference":"heatsink"}])",
+                             R"([{"value":46,"temperature":25,"reference":"junction"}])",
+                             R"([{"value":46,"temperature":100}])"}) {
+        json d = ipp045_with_body_diode();
+        ds_of(d, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(only);
+        INFO(only);
+        CHECK(refusal([&] { SAS::sas_to_cias(d, real, kCard); }) == R::InvalidValue);
+        CHECK(refusal_fields([&] { SAS::sas_to_cias(d, real, kCard); })
+              == std::vector<std::string>{"manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent"});
+    }
+    // An unknown reference is schema-invalid: the record is refused (by the typed SAS parse), never lowered.
+    json amb = ipp045_with_body_diode();
+    ds_of(amb, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] =
+        json::parse(R"([{"value":46,"temperature":25,"reference":"ambient"}])");
+    CHECK_THROWS(SAS::sas_to_cias(amb, real, kCard));
+}
