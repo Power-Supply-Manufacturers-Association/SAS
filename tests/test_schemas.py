@@ -503,7 +503,7 @@ def _die(name, r_ds_on, sub_type="nChannel"):
         "subType": sub_type,
         "electrical": {
             "drainSourceVoltage": 30,
-            "onResistance": r_ds_on,
+            "onResistance": {"maximum": r_ds_on},
             "continuousDrainCurrent": 10,
             "gateThresholdVoltage": {"nominal": 1.5},
             "totalGateCharge": 10e-9,
@@ -526,7 +526,7 @@ def test_two_die_document_validates(sas_validator, mosfet_doc):
 def test_two_equal_die_validate_and_differ_from_single_die(sas_validator, mosfet_doc):
     """'Both die are 95 mOhm' and 'the part is 95 mOhm' must be different documents."""
     single = copy.deepcopy(mosfet_doc)
-    single["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["onResistance"] = 0.095
+    single["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["onResistance"] = {"maximum": 0.095}
     assert_valid(sas_validator, single)
     dual = _make_two_die(mosfet_doc, 0.095, 0.095)
     assert_valid(sas_validator, dual)
@@ -608,7 +608,7 @@ def test_multi_die_example_carries_no_package_electrical(sas_validator, multi_di
     di = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]
     assert "electrical" not in di
     assert len(di["dies"]) == 2
-    assert {d["electrical"]["onResistance"] for d in di["dies"]} == {0.00256, 0.00504}
+    assert {d["electrical"]["onResistance"]["maximum"] for d in di["dies"]} == {0.00256, 0.00504}
     di["electrical"] = dict(di["dies"][0]["electrical"])
     assert_invalid(sas_validator, multi_die_doc)
 
@@ -2749,3 +2749,63 @@ def test_diode_cj_vr_stays_a_number(sas_validator, diode_doc):
     assert_valid(sas_validator, diode_doc)
     el["junctionCapacitanceVr"] = {"nominal": 4.0}
     assert_invalid(sas_validator, diode_doc)
+
+
+# ---------------------------------------------------------------------------
+# MOSFET onResistance as a PEAS dimensionWithTolerance (DRAFT, not approved): the printed typical in nominal, the
+# printed maximum in maximum; a MAX-column-only value is {"maximum": x}. A bare number no longer validates, on the
+# package block, on a die, or on a MOSFET module switch position. The design value
+# inputs.designRequirements.onResistance and the limit maximumOnResistance stay plain numbers.
+# ---------------------------------------------------------------------------
+
+def test_rdson_typ_and_max_example_r6002end3tl1(sas_validator):
+    doc = _ex("26_mosfet_rdson_typ_and_max_r6002end3tl1.json")
+    el = _mosfet_di(doc)["electrical"]
+    assert el["onResistance"] == {"nominal": 2.8, "maximum": 3.4}
+    assert el["onResistanceVgs"] == 10.0
+    assert_valid(sas_validator, doc)
+
+
+def test_mosfet_rdson_dimension(sas_validator, mosfet_doc):
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    for good in ({"maximum": 0.0017}, {"nominal": 0.0014}, {"nominal": 0.0014, "maximum": 0.0017},
+                 {"minimum": 0.001, "nominal": 0.0014, "maximum": 0.0017}):
+        el["onResistance"] = good
+        assert_valid(sas_validator, mosfet_doc)
+    for bad in (0.0017, {}, {"maximum": 0.0017, "typical": 0.0014}, "1.7m", None):
+        el["onResistance"] = bad
+        assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_mosfet_rdson_still_required(sas_validator, mosfet_doc):
+    del _mosfet_di(mosfet_doc)["electrical"]["onResistance"]
+    assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_die_rdson_is_a_dimension(sas_validator, multi_die_doc):
+    el = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["electrical"]
+    assert el["onResistance"] == {"maximum": 0.00256}
+    assert_valid(sas_validator, multi_die_doc)
+    el["onResistance"] = 0.00256
+    assert_invalid(sas_validator, multi_die_doc)
+
+
+def test_module_switch_rdson_is_a_dimension(sas_validator, module_doc):
+    sw = _module_electrical(module_doc)["switch"]
+    assert sw["onResistance"] == {"maximum": 0.00144}
+    sw["onResistance"] = {"nominal": 0.00144}
+    assert_valid(sas_validator, module_doc)
+    sw["onResistance"] = 0.00144
+    assert_invalid(sas_validator, module_doc)
+
+
+def test_rdson_design_values_stay_numbers(sas_validator):
+    doc = _ex("20_mosfet_seed_design_values.json")
+    dr = doc["inputs"]["designRequirements"]
+    assert dr["onResistance"] == 0.01 and dr["maximumOnResistance"] == 0.02
+    assert_valid(sas_validator, doc)
+    for key in ("onResistance", "maximumOnResistance"):
+        saved = dr[key]
+        dr[key] = {"nominal": saved}
+        assert_invalid(sas_validator, doc)
+        dr[key] = saved

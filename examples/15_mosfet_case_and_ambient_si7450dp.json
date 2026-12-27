@@ -63,7 +63,7 @@
               ]
             }
           ],
-          "onResistance": 0.08,
+          "onResistance": {"maximum": 0.08},
           "onResistanceVgs": 10,
           "onResistanceId": 4,
           "gateThresholdVoltage": {

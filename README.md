@@ -194,7 +194,7 @@ document.
 
 ### MOSFET (Si, SiC, GaN, GaAs)
 
-- **electrical** -- V_DS, R_DS(on), I_D, V_GS(th), gate charge (Q_g, Q_gs, Q_gd), capacitances (C_iss, C_oss, C_rss), switching times and body-diode t_rr (dimensionWithTolerance: typical in `nominal`, a MAX-only value as `{"maximum": x}`), body diode specs, avalanche energy, figure of merit
+- **electrical** -- V_DS, R_DS(on) (dimensionWithTolerance: typical in `nominal`, the guaranteed maximum in `maximum`), I_D, V_GS(th), gate charge (Q_g, Q_gs, Q_gd), capacitances (C_iss, C_oss, C_rss), switching times and body-diode t_rr (dimensionWithTolerance: typical in `nominal`, a MAX-only value as `{"maximum": x}`), body diode specs, avalanche energy, figure of merit
 - **dies** -- multi-die packages (duals, complementary pairs, two-FET power blocks): one entry per die, each `{name, role, pins, subType, electrical, thermal}` with the full electrical block above. Mutually exclusive with the package-level `electrical`, and **required** once `part.dieConfiguration` is `dual` or `complementary` -- so one die's R_DS(on) cannot be stored as the part's
 - **modelParams** -- SPICE Level 3 parameters: VTO, KP, LAMBDA, RD, RS, CGS, CGD, CDS, IS, N
 - **curves** -- R_DS(on) vs T_j, R_DS(on) vs I_D, C_iss/C_oss/C_rss vs V_DS, gate charge curve, body diode V_F, SOA, thermal impedance

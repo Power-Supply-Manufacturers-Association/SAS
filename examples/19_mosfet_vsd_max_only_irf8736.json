@@ -16,7 +16,7 @@
         },
         "electrical": {
           "drainSourceVoltage": 30.0,
-          "onResistance": 0.0048,
+          "onResistance": {"maximum": 0.0048},
           "onResistanceVgs": 10,
           "gateThresholdVoltage": {
             "minimum": 1.35,

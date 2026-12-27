@@ -69,7 +69,7 @@
             "gateSourceVoltageMax": 23,
             "continuousDrainCurrent": 400,
             "pulsedDrainCurrent": 800,
-            "onResistance": 0.00144,
+            "onResistance": {"maximum": 0.00144},
             "onResistanceVgs": 18,
             "onResistanceId": 400,
             "gateThresholdVoltage": {

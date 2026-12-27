@@ -30,7 +30,7 @@
             "subType": "nChannel",
             "electrical": {
               "drainSourceVoltage": 40.0,
-              "onResistance": 0.00256,
+              "onResistance": {"maximum": 0.00256},
               "onResistanceVgs": 10.0,
               "onResistanceId": 50.0,
               "continuousDrainCurrent": 100.0,
@@ -86,7 +86,7 @@
             "subType": "nChannel",
             "electrical": {
               "drainSourceVoltage": 40.0,
-              "onResistance": 0.00504,
+              "onResistance": {"maximum": 0.00504},
               "onResistanceVgs": 10.0,
               "onResistanceId": 30.0,
               "continuousDrainCurrent": 65.0,

@@ -347,8 +347,8 @@
                     "description": "E_AS in Joules"
                 },
                 "onResistance": {
-                    "type": "number",
-                    "description": "R_DS(on) in Ohms"
+                    "description": "Static drain-source on-state resistance R_DS(on), in Ohm, at onResistanceVgs / onResistanceId and T_j = 25 C. A PEAS dimensionWithTolerance: the printed typical in nominal, the printed maximum (the guaranteed limit) in maximum; a sheet printing both columns gives both (ROHM R6002END3TL1: typ 2.8, max 3.4 Ohm at V_GS = 10 V, I_D = 0.5 A, so {\"nominal\": 2.8, \"maximum\": 3.4}). A value the sheet prints only in its MAX column is written {\"maximum\": x} alone, one printed only in its TYP column {\"nominal\": x} alone, never the one in the other's slot. Resolve with resolve_dimensional_values (PEAS DimensionJson.hpp), never by reading a key; a worst-case conduction estimate asks for MAXIMUM, a typical simulation for NOMINAL.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
                 "onResistanceVgs": {
                     "type": "number",

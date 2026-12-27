@@ -1,0 +1,556 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "ROHM",
+      "reference": "R6002END3TL1",
+      "status": "production",
+      "datasheetUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "R6002END3TL1",
+          "subType": "nChannel",
+          "technology": "Si",
+          "case": "TO-252 (DPAK)",
+          "package": "TO-252 (TL1)"
+        },
+        "electrical": {
+          "drainSourceVoltage": 600.0,
+          "continuousDrainCurrent": 2.0,
+          "onResistance": {
+            "nominal": 2.8,
+            "maximum": 3.4
+          },
+          "onResistanceVgs": 10.0,
+          "totalGateCharge": 6.5e-09,
+          "gateThresholdVoltage": {
+            "minimum": 2.0,
+            "maximum": 4.0
+          },
+          "gatePlateauVoltage": 6.0,
+          "gatePlateauVoltageVds": 300.0,
+          "gatePlateauVoltageId": 1.7,
+          "internalGateResistance": {
+            "nominal": 15.0
+          },
+          "internalGateResistanceFrequency": 1000000.0,
+          "bodyDiodeForwardVoltage": {
+            "maximum": 1.5
+          },
+          "bodyDiodeForwardVoltageTestConditions": {
+            "sourceCurrent": 1.7,
+            "gateSourceVoltage": 0.0
+          },
+          "outputCapacitance": 1e-10,
+          "capacitanceMeasurementVds": 25.0,
+          "reverseTransferCapacitance": 1.2e-11,
+          "pulsedDrainCurrent": 4.0,
+          "avalancheEnergy": 0.006,
+          "turnOnDelay": {
+            "nominal": 1.2e-08
+          },
+          "riseTime": {
+            "nominal": 1.6e-08
+          },
+          "turnOffDelay": {
+            "nominal": 2.5e-08
+          },
+          "fallTime": {
+            "nominal": 6e-08
+          },
+          "gateSourceCharge": 1.7e-09,
+          "gateDrainCharge": 3e-09,
+          "reverseRecoveryTime": {
+            "nominal": 2.4e-07
+          },
+          "reverseRecoveryCharge": 8.6e-07,
+          "inputCapacitance": 6.5e-11,
+          "reverseRecoveryTestConditions": {
+            "forwardCurrent": 1.7,
+            "currentSlope": 100000000.0,
+            "junctionTemperature": 25.0
+          }
+        },
+        "provenance": [
+          {
+            "source": "manufacturerParametric",
+            "sourceName": "ROHM parametric search",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-10-10",
+            "fields": [
+              "part.partNumber",
+              "part.subType",
+              "part.technology",
+              "part.case",
+              "part.package",
+              "electrical.drainSourceVoltage",
+              "electrical.continuousDrainCurrent",
+              "electrical.onResistance",
+              "electrical.onResistanceVgs",
+              "electrical.totalGateCharge",
+              "electrical.gateThresholdVoltage"
+            ],
+            "verification": "seriesConfirmed",
+            "verificationDate": "2026-10-10"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-07",
+            "verification": "seriesConfirmed",
+            "verificationDate": "2026-12-07",
+            "fields": [
+              "electrical.bodyDiodeForwardVoltage",
+              "electrical.bodyDiodeForwardVoltageTestConditions",
+              "electrical.gatePlateauVoltage",
+              "electrical.gatePlateauVoltageId",
+              "electrical.gatePlateauVoltageVds",
+              "electrical.internalGateResistance",
+              "electrical.internalGateResistanceFrequency"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-24",
+            "fields": [
+              "electrical.capacitanceMeasurementVds",
+              "electrical.outputCapacitance",
+              "electrical.reverseTransferCapacitance"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-24",
+            "verificationMethod": "Read from the electrical-characteristics table; agrees with the capacitance graph within 15 %"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-24",
+            "fields": [
+              "curves.rdsOnVsTj",
+              "curves.cossVsVds",
+              "curves.crssVsVds",
+              "curves.gateCharge"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-24",
+            "verificationMethod": "Digitised from the datasheet graph bitmap (rdsOnVsTj Fig.12; cossVsVds Fig.14; crssVsVds Fig.14; gateCharge Fig.16), two independent readings, checked against the electrical table"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-25",
+            "fields": [
+              "electrical.avalancheEnergy",
+              "electrical.pulsedDrainCurrent"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-25",
+            "verificationMethod": "Read from the datasheet table (page 1), two independent text readings"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-25",
+            "fields": [
+              "electrical.fallTime",
+              "electrical.gateDrainCharge",
+              "electrical.gateSourceCharge",
+              "electrical.inputCapacitance",
+              "electrical.riseTime",
+              "electrical.turnOffDelay",
+              "electrical.turnOnDelay"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-25",
+            "verificationMethod": "Read from the datasheet table (page 3), two independent text readings"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-25",
+            "fields": [
+              "electrical.reverseRecoveryCharge",
+              "electrical.reverseRecoveryTime"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-25",
+            "verificationMethod": "Read from the datasheet table (page 4), two independent text readings"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-26",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-26",
+            "verificationMethod": "Printed values of the datasheet ratings, thermal and characteristics tables, read by two text extractions that agree.",
+            "fields": [
+              "electrical.reverseRecoveryTestConditions",
+              "thermal.storageTemperature",
+              "thermal.junctionTemperatureMax",
+              "thermal.junctionTemperatureMin",
+              "thermal.thermalResistanceJunctionCase",
+              "thermal.thermalResistanceJunctionAmbient"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "ROHM datasheet",
+            "sourceUrl": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/r6002end3tl1-e.pdf",
+            "retrievedDate": "2026-12-26",
+            "fields": [
+              "electrical.onResistance"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-27",
+            "verificationMethod": "ROHM datasheet, Static drain-source on-state resistance at VGS = 10 V, ID = 0.5 A, Tj = 25 degC: typ 2.8 ohm, max 3.4 ohm"
+          }
+        ],
+        "curves": {
+          "rdsOnVsTj": {
+            "xLabel": "Junction temperature [degC]",
+            "xData": [
+              -25.07,
+              -19.79,
+              -14.84,
+              -9.559,
+              -4.278,
+              0.673,
+              5.954,
+              11.24,
+              16.52,
+              21.47,
+              26.75,
+              32.03,
+              36.98,
+              42.26,
+              47.54,
+              52.49,
+              57.77,
+              63.06,
+              68.01,
+              73.29,
+              78.57,
+              83.52,
+              88.8,
+              94.08,
+              99.36,
+              104.3,
+              109.6,
+              114.9,
+              119.8,
+              125.1
+            ],
+            "yLabel": "On-state resistance [ohm]",
+            "yData": [
+              1.907,
+              2.002,
+              2.112,
+              2.222,
+              2.333,
+              2.435,
+              2.545,
+              2.656,
+              2.774,
+              2.884,
+              3.01,
+              3.137,
+              3.255,
+              3.389,
+              3.515,
+              3.641,
+              3.775,
+              3.925,
+              4.059,
+              4.216,
+              4.39,
+              4.547,
+              4.736,
+              4.925,
+              5.123,
+              5.304,
+              5.509,
+              5.706,
+              5.887,
+              6.068
+            ],
+            "conditions": {
+              "gateSourceVoltage": 10.0,
+              "drainCurrent": 1.0
+            }
+          },
+          "cossVsVds": {
+            "xLabel": "Drain-source voltage [V]",
+            "xData": [
+              0.01021,
+              0.01411,
+              0.01913,
+              0.02644,
+              0.03586,
+              0.04957,
+              0.06722,
+              0.09292,
+              0.126,
+              0.1742,
+              0.2362,
+              0.3265,
+              0.4428,
+              0.612,
+              0.83,
+              1.147,
+              1.556,
+              2.151,
+              2.916,
+              4.031,
+              5.467,
+              7.557,
+              10.25,
+              14.16,
+              19.21,
+              26.55,
+              36.01,
+              49.77,
+              67.5,
+              93.3,
+              126.5,
+              174.9,
+              237.2,
+              327.8,
+              444.6,
+              614.5
+            ],
+            "yLabel": "Output capacitance [F]",
+            "yData": [
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              7.211e-10,
+              6.956e-10,
+              6.709e-10,
+              6.241e-10,
+              5.859e-10,
+              5.402e-10,
+              4.891e-10,
+              4.469e-10,
+              4.083e-10,
+              3.71e-10,
+              3.366e-10,
+              2.897e-10,
+              2.485e-10,
+              2.112e-10,
+              1.716e-10,
+              1.357e-10,
+              8.959e-11,
+              4.273e-11,
+              2.531e-11,
+              1.123e-11,
+              7.022e-12,
+              5.969e-12,
+              5.166e-12,
+              4.678e-12,
+              4.274e-12,
+              3.976e-12,
+              3.87e-12
+            ],
+            "conditions": {
+              "temperature": 25.0,
+              "gateSourceVoltage": 0.0,
+              "frequency": 1000000.0
+            }
+          },
+          "crssVsVds": {
+            "xLabel": "Drain-source voltage [V]",
+            "xData": [
+              0.01021,
+              0.01411,
+              0.01913,
+              0.02644,
+              0.03586,
+              0.04957,
+              0.06722,
+              0.09292,
+              0.126,
+              0.1742,
+              0.2362,
+              0.3265,
+              0.4428,
+              0.612,
+              0.83,
+              1.147,
+              1.556,
+              2.151,
+              2.916,
+              4.031,
+              5.467,
+              7.557,
+              10.25,
+              14.16,
+              19.21,
+              26.55,
+              36.01,
+              49.77,
+              67.5,
+              93.3,
+              126.5,
+              174.9,
+              237.2,
+              327.8,
+              444.6,
+              614.5
+            ],
+            "yLabel": "Reverse transfer capacitance [F]",
+            "yData": [
+              1.701e-10,
+              1.701e-10,
+              1.701e-10,
+              1.701e-10,
+              1.701e-10,
+              1.701e-10,
+              1.685e-10,
+              1.67e-10,
+              1.64e-10,
+              1.582e-10,
+              1.554e-10,
+              1.472e-10,
+              1.345e-10,
+              1.196e-10,
+              1.044e-10,
+              9.04e-11,
+              7.824e-11,
+              6.711e-11,
+              5.756e-11,
+              4.822e-11,
+              4.047e-11,
+              3.318e-11,
+              2.672e-11,
+              2.038e-11,
+              1.554e-11,
+              1.123e-11,
+              5.074e-12,
+              1.665e-12,
+              6.134e-13,
+              5.864e-13,
+              6.535e-13,
+              7.619e-13,
+              9.36e-13,
+              1.37e-12,
+              1.541e-12,
+              1.717e-12
+            ],
+            "conditions": {
+              "temperature": 25.0,
+              "gateSourceVoltage": 0.0,
+              "frequency": 1000000.0
+            }
+          },
+          "gateCharge": {
+            "xLabel": "Total gate charge [C]",
+            "xData": [
+              3.041e-11,
+              3.504e-10,
+              6.458e-10,
+              9.657e-10,
+              1.261e-09,
+              1.581e-09,
+              1.876e-09,
+              2.196e-09,
+              2.516e-09,
+              2.812e-09,
+              3.132e-09,
+              3.427e-09,
+              3.747e-09,
+              4.042e-09,
+              4.362e-09,
+              4.682e-09,
+              4.978e-09,
+              5.298e-09,
+              5.593e-09,
+              5.913e-09,
+              6.209e-09,
+              6.529e-09,
+              6.848e-09,
+              7.144e-09,
+              7.464e-09,
+              7.759e-09,
+              8.079e-09,
+              8.375e-09,
+              8.695e-09,
+              9.015e-09,
+              9.31e-09,
+              9.63e-09,
+              9.925e-09,
+              1.025e-08,
+              1.054e-08,
+              1.086e-08
+            ],
+            "yLabel": "Gate-source voltage [V]",
+            "yData": [
+              0.1762,
+              1.207,
+              2.262,
+              3.448,
+              4.553,
+              5.748,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              5.982,
+              6.028,
+              6.775,
+              7.585,
+              8.332,
+              9.141,
+              9.857,
+              10.57,
+              11.27,
+              11.91,
+              12.61,
+              13.24,
+              13.94,
+              14.58,
+              15.27,
+              15.96,
+              16.61,
+              17.3,
+              17.94,
+              18.63,
+              19.27,
+              19.91
+            ],
+            "conditions": {
+              "temperature": 25.0,
+              "drainCurrent": 1.7
+            }
+          }
+        },
+        "thermal": {
+          "storageTemperature": {
+            "minimum": -55.0,
+            "maximum": 150.0
+          },
+          "junctionTemperatureMax": 150.0,
+          "junctionTemperatureMin": -55.0,
+          "thermalResistanceJunctionCase": {"nominal": 4.9},
+          "thermalResistanceJunctionAmbient": {"nominal": 147.0}
+        }
+      }
+    }
+  }
+}

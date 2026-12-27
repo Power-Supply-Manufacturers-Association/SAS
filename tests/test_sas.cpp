@@ -42,9 +42,9 @@ static std::optional<SAS::SasErrorReason> refusal(F&& f) {
     return std::nullopt;
 }
 
-static double mosfet_ron(const json& leaf) {
-    return leaf.at("components").at(0).at("data").at("semiconductor").at("mosfet")
-               .at("manufacturerInfo").at("datasheetInfo").at("electrical").at("onResistance").get<double>();
+static double mosfet_ron(const json& leaf) {   // a dimensionWithTolerance since the SAS R_DS(on) change
+    return PEAS::resolve_dimensional_values(leaf.at("components").at(0).at("data").at("semiconductor").at("mosfet")
+               .at("manufacturerInfo").at("datasheetInfo").at("electrical").at("onResistance"));
 }
 static double mosfet_vth(const json& leaf) {
     return leaf.at("components").at(0).at("data").at("semiconductor").at("mosfet")
@@ -73,7 +73,7 @@ TEST_CASE("SAS sas_to_cias", "[sas]") {
     json mosfetDoc = json::parse(R"({
         "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
             "part": { "partNumber": "IPW60R070", "technology": "Si", "subType": "nChannel" },
-            "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07,
+            "electrical": { "drainSourceVoltage": 650, "onResistance": {"maximum": 0.07},
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.0 },
                 "totalGateCharge": 1.5e-7 },
             "modelParams": { "vto": 3.5 } } } } }
@@ -161,7 +161,7 @@ TEST_CASE("SAS real MOSFET -> multi-atom (switch + Coss + body diode)", "[sas][r
     json doc = json::parse(R"({
         "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
             "part": { "partNumber": "IPP60R099", "technology": "Si", "subType": "nChannel" },
-            "electrical": { "drainSourceVoltage": 600, "onResistance": 0.099,
+            "electrical": { "drainSourceVoltage": 600, "onResistance": {"maximum": 0.099},
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.5 },
                 "totalGateCharge": 1.5e-7,
                 "outputCapacitance": 1.9e-10, "bodyDiodeForwardVoltage": {"nominal": 0.9} } } } } }
@@ -471,7 +471,7 @@ TEST_CASE("SAS mosfet, diode and dispatch refusals carry a reason enum", "[sas][
     const json mosfetDoc = json::parse(R"({
         "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
             "part": { "partNumber": "IPW60R070", "technology": "Si" },
-            "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07,
+            "electrical": { "drainSourceVoltage": 650, "onResistance": {"maximum": 0.07},
                 "continuousDrainCurrent": 30, "gateThresholdVoltage": { "nominal": 3.0 },
                 "totalGateCharge": 1.5e-7 } } } } }
     })");
@@ -531,7 +531,7 @@ TEST_CASE("SAS REQUIREMENTS leaves are valid PEAS atoms that CIAS accepts", "[sa
         {"bare diode (no inputs)", json::parse(R"({"semiconductor":{"diode":{}}})")},
         {"bound MOSFET rendered ideal", json::parse(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{
             "name":"Infineon","datasheetInfo":{"part":{"partNumber":"IPW60R070","technology":"Si","subType":"nChannel"},
-            "electrical":{"drainSourceVoltage":650,"onResistance":0.07,"continuousDrainCurrent":30,
+            "electrical":{"drainSourceVoltage":650,"onResistance":{"maximum": 0.07},"continuousDrainCurrent":30,
                 "gateThresholdVoltage":{"nominal":3.0},"totalGateCharge":1.5e-7,"outputCapacitance":1e-10,
                 "bodyDiodeForwardVoltage":{"nominal": 0.9}}}}}},
             "inputs":{"designRequirements":{"deviceType":"mosfet"}}})")},
@@ -649,7 +649,7 @@ json synthetic_mosfet() {
     // y = V_SD [V] (Alf 2026-12-08: x/y swap approved; was xData [0.7, 1.0] V, yData [1, 10] A, same points).
     return json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "test input",
         "datasheetInfo": { "part": { "partNumber": "TEST-INPUT", "technology": "Si", "subType": "nChannel" },
-            "electrical": { "drainSourceVoltage": 100, "onResistance": 0.01, "continuousDrainCurrent": 10,
+            "electrical": { "drainSourceVoltage": 100, "onResistance": {"maximum": 0.01}, "continuousDrainCurrent": 10,
                 "gateThresholdVoltage": { "nominal": 3.0 }, "totalGateCharge": 1e-8,
                 "bodyDiodeContinuousCurrent": 10 },
             "curves": {
@@ -1534,7 +1534,7 @@ TEST_CASE("SAS mosfet states its channel at every fidelity; one that states none
 
     json part = json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Diodes", "datasheetInfo": {
         "part": { "partNumber": "DMP4050SSS", "technology": "Si", "subType": "pChannel" },
-        "electrical": { "drainSourceVoltage": 40, "onResistance": 0.05, "continuousDrainCurrent": 6,
+        "electrical": { "drainSourceVoltage": 40, "onResistance": {"maximum": 0.05}, "continuousDrainCurrent": 6,
                         "gateThresholdVoltage": { "nominal": -1.8 }, "totalGateCharge": 1.2e-8 } } } } } })");
     const json pl = SAS::sas_to_cias(part, ideal, kCard, "Q1");
     CHECK(pl.at("components").at(0).at("data").at("semiconductor").at("mosfet").at("manufacturerInfo")
@@ -1580,7 +1580,7 @@ TEST_CASE("SAS ideal mosfet takes its stated design values; one stating none is 
     }
     json part = json::parse(R"({ "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "Infineon", "datasheetInfo": {
         "part": { "partNumber": "IPW60R070", "technology": "Si", "subType": "nChannel" },
-        "electrical": { "drainSourceVoltage": 650, "onResistance": 0.07, "continuousDrainCurrent": 30,
+        "electrical": { "drainSourceVoltage": 650, "onResistance": {"maximum": 0.07}, "continuousDrainCurrent": 30,
                         "gateThresholdVoltage": { "nominal": 3.0 }, "totalGateCharge": 1.5e-7 } } } } },
         "inputs": { "designRequirements": { "deviceType": "mosfet", "onResistance": 0.02, "gateThresholdVoltage": 4.0 } } })");
     CHECK(emits(SAS::sas_to_cias(part, ideal, kCard, "Q1"), "SW(Vt=3 Vh=0.5 Ron=0.07 Roff=1e6)"));
@@ -1599,7 +1599,7 @@ TEST_CASE("SAS integratedDriver MOSFET (LMG3624) refuses with IntegratedDriverNo
         "datasheetInfo": {
           "part": { "partNumber": "LMG3624", "technology": "GaN", "subType": "nChannel", "case": "VQFN-38 (REQ)",
                     "gateInterface": "integratedDriver" },
-          "electrical": { "drainSourceVoltage": 700, "onResistance": 0.155, "onResistanceId": 3,
+          "electrical": { "drainSourceVoltage": 700, "onResistance": {"maximum": 0.155}, "onResistanceId": 3,
                           "outputCapacitance": 2.9e-11, "capacitanceMeasurementVds": 400, "outputCharge": 2e-08 } } } } } })J");
     for (const auto origin : {Fidelity::Origin::REQUIREMENTS, Fidelity::Origin::DATASHEET}) {
         auto e = expect_sas_error([&] { SAS::sas_to_cias(lmg, Fidelity(origin), kCard, "Q1"); });
@@ -1624,4 +1624,36 @@ TEST_CASE("SAS integratedDriver MOSFET (LMG3624) refuses with IntegratedDriverNo
     ds["electrical"]["continuousDrainCurrent"] = 10;
     CHECK(emits(SAS::sas_to_cias(ext, Fidelity(Fidelity::Origin::REQUIREMENTS), kCard, "Q1"),
                 "SW(Vt=1.7 Vh=0.5 Ron=0.155 Roff=1e6)"));
+}
+
+// SAS onResistance as a PEAS dimensionWithTolerance (DRAFT): a bound MOSFET's ideal switch is emitted by CIAS with
+// the resolved value (NOMINAL preference: the typical where printed, else the one printed bound).
+TEST_CASE("SAS mosfet onResistance as a dimensionWithTolerance reaches the emitted switch", "[sas][rdson]") {
+    const char* base = R"({
+        "semiconductor": { "mosfet": { "manufacturerInfo": { "name": "ROHM", "datasheetInfo": {
+            "part": { "partNumber": "R6002END3TL1", "technology": "Si", "subType": "nChannel" },
+            "electrical": { "drainSourceVoltage": 600, "onResistance": {"nominal": 2.8, "maximum": 3.4},
+                "continuousDrainCurrent": 2, "gateThresholdVoltage": { "minimum": 2.0, "maximum": 4.0 },
+                "totalGateCharge": 6.5e-9 } } } } }
+    })";
+    const Fidelity ideal(Fidelity::Origin::REQUIREMENTS);
+    json doc = json::parse(base);
+    json leaf = SAS::sas_to_cias(doc, ideal, kCard);
+    CHECK(mosfet_ron(leaf) == 2.8);
+    CHECK_MSG(emits(leaf, "Ron=2.8 "), "typ and max printed: the typical is simulated");
+
+    json& el = doc["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+    el["onResistance"] = json{{"maximum", 3.4}};
+    leaf = SAS::sas_to_cias(doc, ideal, kCard);
+    CHECK(mosfet_ron(leaf) == 3.4);
+    CHECK_MSG(emits(leaf, "Ron=3.4 "), "MAX-column-only: the printed maximum is simulated");
+
+    el["onResistance"] = json::object();   // schema-invalid; the emitter refuses it rather than guessing
+    leaf = SAS::sas_to_cias(doc, ideal, kCard);
+    try {
+        (void)emitted(leaf);
+        FAIL("an onResistance object with no value was emitted");
+    } catch (const CIAS::CiasConversionError& e) {
+        CHECK(e.reason() == CIAS::CiasConversionReason::InvalidValue);
+    }
 }

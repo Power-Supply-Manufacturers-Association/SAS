@@ -471,7 +471,7 @@ counts as case-referred.
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
 | `ambientRatings` | array of [mosfetAmbientRating](#mosfetambientrating) | No | — | I_D / P_D / I_S rated at an ambient temperature, one entry per printed condition (time base + mounting). `minItems: 1`, `uniqueItems`. Also allowed per die |
 | `avalancheEnergy` | number | No | J | E_AS -- single-pulse avalanche energy |
-| `onResistance` | number | **Yes** | Ohm | R_DS(on) -- drain-source on-resistance |
+| `onResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Ohm | R_DS(on) -- static drain-source on-resistance at `onResistanceVgs` / `onResistanceId`, T_j = 25 C. The printed typical in `nominal`, the printed maximum in `maximum` (ROHM R6002END3TL1: `{"nominal": 2.8, "maximum": 3.4}`); a MAX-column-only value is `{"maximum": x}` alone, a TYP-column-only value `{"nominal": x}` alone. An object, never a bare number. Every printed bound is > 0 and the bounds keep numeric order (checked by Blade Runner, `MOS_RDSON_BAND_ORDER`). Resolve with `resolve_dimensional_values`: MAXIMUM for a worst-case conduction estimate, NOMINAL for a typical simulation |
 | `onResistanceVgs` | number | No | V | V_GS at which R_DS(on) is specified. Not for an `integratedDriver` part (its R_DS(on) is printed at a logic-input level) |
 | `onResistanceId` | number | No | A | I_D at which R_DS(on) is specified |
 | `gateThresholdVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** (No for `integratedDriver`) | V | V_GS(th) with min/nom/max. For an `integratedDriver` part only a V_GS(th) printed for the internal FET, never a logic-input threshold |

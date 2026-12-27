@@ -64,7 +64,7 @@
           "pulsedDrainCurrent": 720,
           "powerDissipation": 214,
           "avalancheEnergy": 0.95,
-          "onResistance": 0.0017,
+          "onResistance": {"maximum": 0.0017},
           "onResistanceVgs": 10,
           "onResistanceId": 100,
           "gateThresholdVoltage": {

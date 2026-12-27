@@ -786,3 +786,35 @@ TEST_CASE("SAS MOSFET_PRINTED_VALUES: refusals", "[sas][printedmosfet]") {
     CHECK(refusal([&] { SAS::sas_lower(json::parse(kMUR460), kReal, cap, "D1"); }) == R::InvalidRequest);
     CHECK(refusal([&] { SAS::sas_lower(doc, Fidelity(Fidelity::Origin::REQUIREMENTS), cap, "Q2"); }) == R::InvalidRequest);
 }
+
+// SAS onResistance as a PEAS dimensionWithTolerance (DRAFT): the stand-in reads it through the PEAS resolver with the
+// NOMINAL preference, so a typical simulation uses the printed typical, and a MAX-column-only value is used as
+// printed. CSD16415Q5 prints R_DS(on) 0.99 typ / 1.15 max mOhm at V_GS 10 V (SLPS259A p.3, the record's citation).
+TEST_CASE("SAS MOSFET_PRINTED_VALUES: R_DS(on) as a dimensionWithTolerance", "[sas][printedmosfet][rdson]") {
+    using R = SAS::SasErrorReason;
+    using S = SAS::SemiconductorStandIn;
+    const SAS::SasLoweringRequest cap =
+        SAS::SasLoweringRequest::spice_diode_card(25.0, SAS::CossModel::PIECEWISE_LINEAR_CAPACITANCE)
+            .with_stand_in(S::MOSFET_PRINTED_VALUES);
+    const json doc = printed_csd16415q5();
+    json copy = doc;
+    REQUIRE(datasheet(copy, "mosfet")["electrical"]["onResistance"] == json{{"nominal", 0.00099}, {"maximum", 0.00115}});
+    const SAS::SasLowering typ = SAS::sas_lower(doc, kReal, cap, "Q2");
+    REQUIRE(typ.printedMosfet.has_value());
+    CHECK(typ.printedMosfet->onResistance == 0.00099);
+    CHECK(rel_near(typ.printedMosfet->transconductance, 118.835412953, 1e-9));
+
+    json maxOnly = doc;
+    datasheet(maxOnly, "mosfet")["electrical"]["onResistance"] = json{{"maximum", 0.00115}};
+    const SAS::SasLowering mx = SAS::sas_lower(maxOnly, kReal, cap, "Q2");
+    REQUIRE(mx.printedMosfet.has_value());
+    CHECK(mx.printedMosfet->onResistance == 0.00115);
+    CHECK(rel_near(mx.printedMosfet->transconductance, 118.835412953 * 0.00099 / 0.00115, 1e-9));
+
+    for (const json& bad : {json::object(), json{{"nominal", 0.0}}, json{{"maximum", -0.001}}}) {
+        json part = doc;
+        datasheet(part, "mosfet")["electrical"]["onResistance"] = bad;
+        INFO("onResistance " << bad.dump());
+        CHECK(refusal([&] { SAS::sas_lower(part, kReal, cap, "Q2"); }) == R::InvalidValue);
+    }
+}
