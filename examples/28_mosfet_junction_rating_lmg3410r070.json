@@ -1,0 +1,60 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Texas Instruments",
+      "reference": "LMG3410R070",
+      "datasheetUrl": "https://www.ti.com/lit/ds/symlink/lmg3410r070.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "LMG3410R070",
+          "series": "LMG341xR070",
+          "technology": "GaN",
+          "subType": "nChannel",
+          "case": "QFN (8x8)",
+          "gateInterface": "integratedDriver",
+          "description": "600-V 70-mOhm GaN FET with integrated driver and protection"
+        },
+        "electrical": {
+          "drainSourceVoltage": 600,
+          "continuousDrainCurrent": [
+            {
+              "value": 40,
+              "temperature": 25,
+              "reference": "junction"
+            },
+            {
+              "value": 30,
+              "temperature": 100,
+              "reference": "junction"
+            }
+          ],
+          "pulsedDrainCurrent": 100,
+          "onResistance": {"nominal": 0.07}
+        },
+        "thermal": {
+          "junctionTemperatureMax": 150,
+          "junctionTemperatureMin": -40
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Texas Instruments LMG3410R070 datasheet SNOSD10F",
+            "sourceUrl": "https://www.ti.com/lit/ds/symlink/lmg3410r070.pdf",
+            "retrievedDate": "2026-12-22",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-27",
+            "verificationMethod": "Absolute maximum ratings (6.1): V_DS 600 V, pulsed drain-source current 100 A, continuous drain current 40 A at T_J = 25 C and 30 A at T_J = 100 C (junction, not case, temperatures), operating T_J -40 to 150 C; R_DS(on) 70 mOhm at T_J = 25 C, typ column, the only value printed (6.5)",
+            "fields": [
+              "electrical.drainSourceVoltage",
+              "electrical.pulsedDrainCurrent",
+              "electrical.continuousDrainCurrent",
+              "electrical.onResistance",
+              "thermal.junctionTemperatureMax",
+              "thermal.junctionTemperatureMin"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

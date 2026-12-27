@@ -245,7 +245,7 @@
         },
         "currentRatingPoint": {
             "title": "currentRatingPoint",
-            "description": "One continuous current rating at a stated temperature: I_C of an IGBT, I_D of a MOSFET. The temperature is the case temperature T_C unless reference is 'heatsink', in which case it is the heatsink temperature T_H (Infineon XHP modules print 'I_D 1000 A at T_H = 45 C'). A heatsink-referred rating is not a case rating and is never read as one.",
+            "description": "One continuous current rating at a stated temperature: I_C of an IGBT, I_D of a MOSFET. The temperature is the case temperature T_C unless reference is 'heatsink', in which case it is the heatsink temperature T_H (Infineon XHP modules print 'I_D 1000 A at T_H = 45 C'), or 'junction', in which case it is the junction temperature T_J (TI LMG3410R070 prints 'continuous drain current 40 A at T_J = 25 C, 30 A at T_J = 100 C'). A heatsink- or junction-referred rating is not a case rating and is never read as one.",
             "type": "object",
             "properties": {
                 "value": {
@@ -253,14 +253,15 @@
                     "type": "number"
                 },
                 "temperature": {
-                    "description": "Temperature of this rating, in Celsius: the case temperature T_C, or the heatsink temperature T_H when reference is 'heatsink'",
+                    "description": "Temperature of this rating, in Celsius: the case temperature T_C, the heatsink temperature T_H when reference is 'heatsink', or the junction temperature T_J when reference is 'junction'",
                     "type": "number"
                 },
                 "reference": {
-                    "description": "What the temperature is measured at: 'case' (T_C) or 'heatsink' (T_H). Absent means 'case'.",
+                    "description": "What the temperature is measured at: 'case' (T_C), 'heatsink' (T_H) or 'junction' (T_J). Absent means 'case'.",
                     "enum": [
                         "case",
-                        "heatsink"
+                        "heatsink",
+                        "junction"
                     ]
                 }
             },
@@ -272,7 +273,7 @@
         },
         "continuousCurrentRating": {
             "title": "continuousCurrentRating",
-            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. A point is case-referred (T_C) unless its reference is 'heatsink', in which case it is rated at heatsink temperature T_H.",
+            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. A point is case-referred (T_C) unless its reference is 'heatsink' (rated at heatsink temperature T_H) or 'junction' (rated at junction temperature T_J).",
             "oneOf": [
                 {
                     "type": "number"

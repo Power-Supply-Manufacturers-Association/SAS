@@ -2961,3 +2961,55 @@ def test_igbt_collector_current_point_reference_accepted(sas_validator, value):
 def test_igbt_collector_current_point_reference_rejected(sas_validator, value):
     assert_valid(sas_validator, _igbt_with_current([{"value": 300, "temperature": 25}]))
     assert_invalid(sas_validator, _igbt_with_current(value))
+
+
+# ---------------------------------------------------------------------------
+# currentRatingPoint.reference: junction (Alf 2026-12-27). TI LMG3410R070 prints "continuous drain current 40 A at
+# T_J = 25 C, 30 A at T_J = 100 C": junction-referred points, never a case rating.
+# ---------------------------------------------------------------------------
+
+JUNCTION_REF_EXAMPLE = "28_mosfet_junction_rating_lmg3410r070.json"
+
+
+def test_junction_reference_example_validates(sas_validator):
+    doc = _ex(JUNCTION_REF_EXAMPLE)
+    assert_valid(sas_validator, doc)
+    electrical = _di(doc)["electrical"]
+    assert electrical["continuousDrainCurrent"] == [
+        {"value": 40, "temperature": 25, "reference": "junction"},
+        {"value": 30, "temperature": 100, "reference": "junction"}]
+    assert "continuousDrainCurrentAt100C" not in electrical
+
+
+GOOD_JUNCTION = [[{"value": 40, "temperature": 25, "reference": "junction"},
+                  {"value": 30, "temperature": 100, "reference": "junction"}],
+                 [{"value": 17, "temperature": 25, "reference": "junction"}],
+                 [{"value": 195, "temperature": 25}, {"value": 40, "temperature": 25, "reference": "junction"}]]
+BAD_JUNCTION = [[{"value": 40, "temperature": 25, "reference": "Junction"}],
+                [{"value": 40, "temperature": 25, "reference": "tj"}],
+                [{"value": 40, "temperature": 25, "reference": "junction", "note": "Tj"}],
+                [{"value": 40, "reference": "junction"}]]
+
+
+@pytest.mark.parametrize("value", GOOD_JUNCTION)
+def test_current_point_junction_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_JUNCTION)
+def test_current_point_junction_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", GOOD_JUNCTION)
+def test_igbt_collector_current_point_junction_accepted(sas_validator, value):
+    assert_valid(sas_validator, _igbt_with_current(value))
+
+
+@pytest.mark.parametrize("value", BAD_JUNCTION)
+def test_igbt_collector_current_point_junction_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt_with_current(value))

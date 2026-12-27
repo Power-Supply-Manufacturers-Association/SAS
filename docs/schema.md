@@ -469,11 +469,18 @@ as the T_C = 25 °C rating. A point without `reference` is case-referred, the me
 field existed. The same holds for the IGBT's `continuousCollectorCurrent`. See
 `examples/27_module_heatsink_rating_ff1300uxtr23t2m1p.json`.
 
+**Junction-referred ratings.** Some parts print the continuous current at a **junction** temperature: TI
+LMG3410R070 "continuous drain current 40 A at T_J = 25 °C, 30 A at T_J = 100 °C". Those are list points with
+`reference: "junction"`: `[{"value": 40, "temperature": 25, "reference": "junction"}, {"value": 30,
+"temperature": 100, "reference": "junction"}]`. Like a heatsink point, a junction point is **not** a case rating, is
+never written as a plain number or as `continuousDrainCurrentAt100C`, and a consumer never reads it as the T_C = 25 °C
+rating. See `examples/28_mosfet_junction_rating_lmg3410r070.json`.
+
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
 | `drainSourceVoltage` | number | **Yes** | V | V_DS max -- maximum drain-source voltage |
 | `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage. Not for an `integratedDriver` part (no gate pin) |
-| `continuousDrainCurrent` | number or array of `{value, temperature, reference?}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating: the case temperature, or the heatsink temperature T_H for a point with `reference: "heatsink"` (absent = `case`). A T_A figure goes in `ambientRatings` |
+| `continuousDrainCurrent` | number or array of `{value, temperature, reference?}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). A T_A figure goes in `ambientRatings` |
 | `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C, beside a plain-number `continuousDrainCurrent`; in the list form the 100 °C rating is a point of the list |
 | `pulsedDrainCurrent` | number | No | A | I_DM -- pulsed drain current |
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
@@ -934,7 +941,7 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 |-------|------|----------|------|-------------|
 | `collectorEmitterVoltage` | number | **Yes** | V | V_CE max -- maximum collector-emitter voltage |
 | `gateEmitterVoltageMax` | number | No | V | V_GE max -- maximum gate-emitter voltage |
-| `continuousCollectorCurrent` | number or array of `{value, temperature, reference?}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating, closed object, at least one point: the case temperature, or the heatsink temperature T_H for a point with `reference: "heatsink"` (absent = `case`). Same type as the MOSFET's `continuousDrainCurrent` |
+| `continuousCollectorCurrent` | number or array of `{value, temperature, reference?}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating, closed object, at least one point: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). Same type as the MOSFET's `continuousDrainCurrent` |
 | `collectorEmitterSaturation` | number | **Yes** | V | V_CE(sat) -- collector-emitter saturation voltage |
 | `collectorEmitterSaturationIc` | number | No | A | I_C at which V_CE(sat) is specified |
 | `collectorEmitterSaturationVge` | number | No | V | V_GE at which V_CE(sat) is specified |
