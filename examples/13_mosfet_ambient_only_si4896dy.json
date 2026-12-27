@@ -65,12 +65,36 @@
           "onResistance": {"maximum": 0.0165},
           "onResistanceVgs": 10,
           "onResistanceId": 10,
+          "onResistancePoints": [
+            {
+              "gateSourceVoltage": 10,
+              "drainCurrent": 10,
+              "junctionTemperature": 25,
+              "onResistance": {"nominal": 0.0135, "maximum": 0.0165}
+            },
+            {
+              "gateSourceVoltage": 6.0,
+              "drainCurrent": 8.0,
+              "junctionTemperature": 25,
+              "onResistance": {"nominal": 0.0175, "maximum": 0.022}
+            }
+          ],
           "gateThresholdVoltage": {
             "minimum": 2.0
           },
           "totalGateCharge": 3.4e-08,
           "gateSourceCharge": 7.5e-09,
           "gateDrainCharge": 1.1e-08,
+          "gateChargePoints": [
+            {
+              "gateSourceVoltage": 10,
+              "drainSourceVoltage": 40,
+              "drainCurrent": 10,
+              "totalGateCharge": {"nominal": 3.4e-08, "maximum": 4.1e-08},
+              "gateSourceCharge": {"nominal": 7.5e-09},
+              "gateDrainCharge": {"nominal": 1.1e-08}
+            }
+          ],
           "turnOnDelay": {
             "nominal": 1.7e-08
           },
@@ -146,6 +170,19 @@
             "verification": "valuesReadFromSource",
             "verificationDate": "2026-10-18",
             "verificationMethod": "Absolute maximum ratings at T_A = 25 C unless noted, '10 s' and 'Steady State' columns, note a: surface mounted on 1 in x 1 in FR4; no T_C rating printed. R_DS(on) max at V_GS 10 V, I_D 10 A; V_GS(th) min only (no max printed); Q_g, Q_gs, Q_gd and switching times typical at V_DS 40 V, V_GS 10 V, I_D 10 A; V_SD typical at I_S 2.8 A; t_rr typical"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Vishay Siliconix Si4896DY data sheet, document 71300, S09-0870-Rev. C, 18-May-09",
+            "sourceUrl": "https://www.vishay.com/docs/71300/71300.pdf",
+            "retrievedDate": "2026-12-25",
+            "fields": [
+              "electrical.onResistancePoints",
+              "electrical.gateChargePoints"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-27",
+            "verificationMethod": "SPECIFICATIONS table, T_J = 25 C unless otherwise noted: R_DS(on) typ 0.0135 / max 0.0165 Ohm at V_GS 10 V, I_D 10 A and typ 0.0175 / max 0.022 Ohm at V_GS 6.0 V, I_D 8.0 A; Q_g typ 34 / max 41 nC, Q_gs typ 7.5 nC, Q_gd typ 11.0 nC at V_DS 40 V, V_GS 10 V, I_D 10 A"
           }
         ]
       }

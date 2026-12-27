@@ -2809,3 +2809,97 @@ def test_rdson_design_values_stay_numbers(sas_validator):
         dr[key] = {"nominal": saved}
         assert_invalid(sas_validator, doc)
         dr[key] = saved
+
+
+# ---------------------------------------------------------------------------
+# MOSFET onResistancePoints[] and gateChargePoints[] (Alf 2026-12-27, folded into the R_DS(on) landing): R_DS(on)
+# and the gate charges at every printed gate drive, beside the unchanged headline scalars. Each point requires its
+# gateSourceVoltage; values are PEAS dimensionWithTolerance; closed objects. Headline-equals-a-point, uniqueness
+# per condition and the R_DS(on)-vs-V_GS trend are Blade Runner checks, not schema.
+# ---------------------------------------------------------------------------
+
+def test_points_example_si4896dy(sas_validator):
+    doc = _ex("13_mosfet_ambient_only_si4896dy.json")
+    el = _mosfet_di(doc)["electrical"]
+    assert [p["gateSourceVoltage"] for p in el["onResistancePoints"]] == [10, 6.0]
+    assert el["onResistancePoints"][0]["onResistance"] == {"nominal": 0.0135, "maximum": 0.0165}
+    assert el["gateChargePoints"][0]["totalGateCharge"] == {"nominal": 3.4e-08, "maximum": 4.1e-08}
+    # the headline scalars stay as they were
+    assert el["onResistance"] == {"maximum": 0.0165} and el["totalGateCharge"] == 3.4e-08
+    assert_valid(sas_validator, doc)
+
+
+def test_on_resistance_points_shapes(sas_validator, mosfet_doc):
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    for good in ([{"gateSourceVoltage": 10, "onResistance": {"maximum": 0.0017}}],
+                 [{"gateSourceVoltage": 10, "drainCurrent": 100, "junctionTemperature": 25,
+                   "onResistance": {"nominal": 0.0014, "maximum": 0.0017}},
+                  {"gateSourceVoltage": 6, "drainCurrent": 50, "onResistance": {"maximum": 0.0023}}],
+                 [{"gateSourceVoltage": -4.5, "onResistance": {"nominal": 0.02}}]):
+        el["onResistancePoints"] = good
+        assert_valid(sas_validator, mosfet_doc)
+    for bad in ([],
+                [{"onResistance": {"maximum": 0.0017}}],
+                [{"gateSourceVoltage": 10}],
+                [{"gateSourceVoltage": 10, "onResistance": 0.0017}],
+                [{"gateSourceVoltage": 10, "onResistance": {}}],
+                [{"gateSourceVoltage": 10, "onResistance": {"maximum": 0.0017}, "temperature": 25}],
+                [{"gateSourceVoltage": "10 V", "onResistance": {"maximum": 0.0017}}],
+                [{"gateSourceVoltage": 10, "onResistance": {"maximum": 0.0017}}] * 2,
+                {"gateSourceVoltage": 10, "onResistance": {"maximum": 0.0017}}):
+        el["onResistancePoints"] = bad
+        assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_gate_charge_points_shapes(sas_validator, mosfet_doc):
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    for good in ([{"gateSourceVoltage": 10, "totalGateCharge": {"nominal": 1.82e-07}}],
+                 [{"gateSourceVoltage": 10, "drainSourceVoltage": 50, "drainCurrent": 100,
+                   "totalGateCharge": {"nominal": 1.82e-07, "maximum": 2.4e-07},
+                   "gateSourceCharge": {"nominal": 5.6e-08}, "gateDrainCharge": {"nominal": 3.4e-08}},
+                  {"gateSourceVoltage": 4.5, "totalGateCharge": {"nominal": 9e-08}}],
+                 [{"gateSourceVoltage": 10, "gateDrainCharge": {"maximum": 3.4e-08}}]):
+        el["gateChargePoints"] = good
+        assert_valid(sas_validator, mosfet_doc)
+    for bad in ([],
+                [{"totalGateCharge": {"nominal": 1.82e-07}}],
+                [{"gateSourceVoltage": 10}],
+                [{"gateSourceVoltage": 10, "drainSourceVoltage": 50}],
+                [{"gateSourceVoltage": 10, "totalGateCharge": 1.82e-07}],
+                [{"gateSourceVoltage": 10, "gateSourceCharge": 5.6e-08}],
+                [{"gateSourceVoltage": 10, "totalGateCharge": {"nominal": 1.82e-07}, "outputCharge": {"nominal": 1e-7}}],
+                [{"gateSourceVoltage": 10, "totalGateCharge": {"typical": 1.82e-07}}]):
+        el["gateChargePoints"] = bad
+        assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_points_headline_scalars_unchanged(sas_validator, mosfet_doc):
+    """The arrays are optional and add nothing to the required set: the headline fields keep their types, and a
+    record carrying points still needs its headline onResistance and totalGateCharge."""
+    el = _mosfet_di(mosfet_doc)["electrical"]
+    el["onResistancePoints"] = [{"gateSourceVoltage": 10, "onResistance": el["onResistance"]}]
+    el["gateChargePoints"] = [{"gateSourceVoltage": 10, "totalGateCharge": {"nominal": el["totalGateCharge"]}}]
+    assert_valid(sas_validator, mosfet_doc)
+    for key in ("onResistance", "totalGateCharge"):
+        saved = el.pop(key)
+        assert_invalid(sas_validator, mosfet_doc)
+        el[key] = saved
+    el["totalGateCharge"] = {"nominal": el["totalGateCharge"]}
+    assert_invalid(sas_validator, mosfet_doc)
+
+
+def test_die_points(sas_validator, multi_die_doc):
+    el = multi_die_doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"][0]["electrical"]
+    el["onResistancePoints"] = [{"gateSourceVoltage": 10.0, "drainCurrent": 50.0, "onResistance": {"maximum": 0.00256}}]
+    el["gateChargePoints"] = [{"gateSourceVoltage": 10.0, "totalGateCharge": {"nominal": 2.9e-08}}]
+    assert_valid(sas_validator, multi_die_doc)
+    el["gateChargePoints"] = [{"gateSourceVoltage": 10.0, "totalGateCharge": 2.9e-08}]
+    assert_invalid(sas_validator, multi_die_doc)
+
+
+def test_module_switch_points(sas_validator, module_doc):
+    sw = _module_electrical(module_doc)["switch"]
+    sw["onResistancePoints"] = [{"gateSourceVoltage": 18, "onResistance": {"maximum": 0.00144}}]
+    assert_valid(sas_validator, module_doc)
+    sw["onResistancePoints"] = [{"onResistance": {"maximum": 0.00144}}]
+    assert_invalid(sas_validator, module_doc)

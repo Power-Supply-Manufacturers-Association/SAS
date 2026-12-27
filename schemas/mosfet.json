@@ -358,6 +358,15 @@
                     "type": "number",
                     "description": "I_D for R_DS(on) spec in Amperes"
                 },
+                "onResistancePoints": {
+                    "description": "R_DS(on) at every gate drive the datasheet prints it at (61 % of measured rows print two or more V_GS: 10 V and 4.5 V, or 4.5 / 2.5 / 1.8 V on logic-level parts), one entry per printed row. The headline onResistance / onResistanceVgs / onResistanceId stays: it is the value a consumer reads when it does not choose a gate drive, and when this array is present the headline equals one of its points (a Blade Runner check: every end the headline states is the same end of one point, at the headline's V_GS and I_D where it states them). Each point carries only conditions the datasheet prints for its row; absent = not printed, never inferred. A consumer with its own gate drive picks the point at that V_GS. Not for an integratedDriver part (part.gateInterface), whose R_DS(on) is printed at a logic-input level, not at a V_GS.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                        "$ref": "#/$defs/onResistancePoint"
+                    }
+                },
                 "gateThresholdVoltage": {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
                     "description": "V_GS(th) in Volts. With part.gateInterface 'integratedDriver', only a V_GS(th) the sheet prints for the internal FET; a logic-input threshold (V_IT+, V_IH) is never written here."
@@ -393,6 +402,15 @@
                 "gateDrainCharge": {
                     "type": "number",
                     "description": "Q_gd in Coulombs"
+                },
+                "gateChargePoints": {
+                    "description": "Gate charges at every gate drive the datasheet prints them at (28 % of measured rows print Q_g at two or more V_GS, mostly 4.5 V and 10 V), one entry per printed test row. The headline totalGateCharge / totalGateChargeVgs, gateSourceCharge and gateDrainCharge stay: they are the values a consumer reads when it does not choose a gate drive, and when this array is present each headline value equals the same quantity of one point (a Blade Runner check: the headline number is one printed end of that point's value, at totalGateChargeVgs where it is stated). Each point carries only conditions the datasheet prints for its row; absent = not printed, never inferred. A consumer with its own gate drive picks the point at that V_GS.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                        "$ref": "#/$defs/gateChargePoint"
+                    }
                 },
                 "gatePlateauVoltage": {
                     "type": "number",
@@ -672,6 +690,86 @@
                 {
                     "required": [
                         "bodyDiodeContinuousCurrent"
+                    ]
+                }
+            ]
+        },
+        "onResistancePoint": {
+            "title": "mosfetOnResistancePoint",
+            "description": "One printed R_DS(on) row: the value and the conditions printed with it (Vishay Si4896DY, document 71300: typ 13.5 / max 16.5 mOhm at V_GS = 10 V, I_D = 10 A and typ 17.5 / max 22 mOhm at V_GS = 6.0 V, I_D = 8.0 A, both at T_J = 25 C, are two points).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "gateSourceVoltage": {
+                    "type": "number",
+                    "description": "V_GS of the row, in V, signed as printed (negative for a P-channel part), the same quantity as onResistanceVgs."
+                },
+                "drainCurrent": {
+                    "type": "number",
+                    "description": "I_D of the row, in A, the same quantity and sign convention as onResistanceId. Absent = not printed."
+                },
+                "junctionTemperature": {
+                    "type": "number",
+                    "description": "Junction temperature of the row, in degC: 25 for a row under a 'T_J = 25 C unless otherwise noted' table, 125 for a row printed at T_J = 125 C. A table that states only an ambient or case temperature states no junction temperature, and the field is absent."
+                },
+                "onResistance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "R_DS(on) of the row, in Ohm. A PEAS dimensionWithTolerance with the same column rule as the headline onResistance: the printed typical in nominal, the printed maximum in maximum, a MAX-column-only value {\"maximum\": x} alone."
+                }
+            },
+            "required": [
+                "gateSourceVoltage",
+                "onResistance"
+            ]
+        },
+        "gateChargePoint": {
+            "title": "mosfetGateChargePoint",
+            "description": "One printed gate-charge test row: the charges printed under one set of test conditions (Vishay Si4896DY, document 71300: Q_g typ 34 / max 41 nC, Q_gs typ 7.5 nC, Q_gd typ 11 nC at V_DS = 40 V, V_GS = 10 V, I_D = 10 A is one point). A sheet printing Q_g at V_GS = 4.5 V and at 10 V under otherwise equal conditions has two points.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "gateSourceVoltage": {
+                    "type": "number",
+                    "description": "V_GS of the test (the gate drive the charge is integrated to), in V, signed as printed, the same quantity as totalGateChargeVgs."
+                },
+                "drainSourceVoltage": {
+                    "type": "number",
+                    "description": "V_DS (or the test supply V_DD) of the test, in V, signed as printed. Absent = not printed."
+                },
+                "drainCurrent": {
+                    "type": "number",
+                    "description": "I_D of the test, in A, signed as printed. Absent = not printed."
+                },
+                "totalGateCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_g at this point, in C: the printed typical in nominal, the printed maximum in maximum, a MAX-column-only value {\"maximum\": x} alone."
+                },
+                "gateSourceCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_gs at this point, in C, same column rule as totalGateCharge."
+                },
+                "gateDrainCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_gd at this point, in C, same column rule as totalGateCharge."
+                }
+            },
+            "required": [
+                "gateSourceVoltage"
+            ],
+            "anyOf": [
+                {
+                    "required": [
+                        "totalGateCharge"
+                    ]
+                },
+                {
+                    "required": [
+                        "gateSourceCharge"
+                    ]
+                },
+                {
+                    "required": [
+                        "gateDrainCharge"
                     ]
                 }
             ]

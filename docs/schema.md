@@ -474,6 +474,7 @@ counts as case-referred.
 | `onResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Ohm | R_DS(on) -- static drain-source on-resistance at `onResistanceVgs` / `onResistanceId`, T_j = 25 C. The printed typical in `nominal`, the printed maximum in `maximum` (ROHM R6002END3TL1: `{"nominal": 2.8, "maximum": 3.4}`); a MAX-column-only value is `{"maximum": x}` alone, a TYP-column-only value `{"nominal": x}` alone. An object, never a bare number. Every printed bound is > 0 and the bounds keep numeric order (checked by Blade Runner, `MOS_RDSON_BAND_ORDER`). Resolve with `resolve_dimensional_values`: MAXIMUM for a worst-case conduction estimate, NOMINAL for a typical simulation |
 | `onResistanceVgs` | number | No | V | V_GS at which R_DS(on) is specified. Not for an `integratedDriver` part (its R_DS(on) is printed at a logic-input level) |
 | `onResistanceId` | number | No | A | I_D at which R_DS(on) is specified |
+| `onResistancePoints` | array of [mosfetOnResistancePoint](#mosfetonresistancepoint) | No | — | R_DS(on) at every printed gate drive, one entry per printed row (`minItems: 1`, `uniqueItems`). The headline `onResistance` stays; when the array is present the headline equals one point (Blade Runner). Also allowed per die and on MOSFET module switch positions. Not for an `integratedDriver` part |
 | `gateThresholdVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** (No for `integratedDriver`) | V | V_GS(th) with min/nom/max. For an `integratedDriver` part only a V_GS(th) printed for the internal FET, never a logic-input threshold |
 | `inputCapacitance` | number | No | F | C_iss -- input capacitance |
 | `outputCapacitance` | number | No | F | C_oss -- output capacitance |
@@ -482,6 +483,7 @@ counts as case-referred.
 | `totalGateCharge` | number | **Yes** (No for `integratedDriver`) | C | Q_g -- total gate charge |
 | `gateSourceCharge` | number | No | C | Q_gs -- gate-source charge |
 | `gateDrainCharge` | number | No | C | Q_gd -- gate-drain (Miller) charge |
+| `gateChargePoints` | array of [mosfetGateChargePoint](#mosfetgatechargepoint) | No | — | Q_g / Q_gs / Q_gd at every printed gate drive, one entry per printed test row (`minItems: 1`, `uniqueItems`). The headline `totalGateCharge` / `totalGateChargeVgs`, `gateSourceCharge` and `gateDrainCharge` stay; when the array is present each headline value equals the same quantity of one point (Blade Runner). Also allowed per die and on MOSFET module switch positions |
 | `gatePlateauVoltage` | number | No | V | V_GS(pl) -- gate (Miller) plateau voltage, typical, signed as printed (negative for P-channel), from the printed table row only (a value read off the V_GS-Q_g curve belongs in `curves.gateCharge`) |
 | `gatePlateauVoltageVds` | number | No | V | V_DS (or test supply V_DD) at which `gatePlateauVoltage` is specified. Requires `gatePlateauVoltage`. Absent = not printed |
 | `gatePlateauVoltageId` | number | No | A | I_D at which `gatePlateauVoltage` is specified. Requires `gatePlateauVoltage`. Absent = not printed |
@@ -624,6 +626,63 @@ The schema cannot check that the steady-state I_D is below the 10 s I_D, that I_
 T_A, or that P_D ≈ (T_j(max) − T_A) / R_th(j-a) — those are Blade Runner checks.
 Nor can it check that a `junctionTemperature` lies above the row's T_A and at or below
 T_j(max); Blade Runner does, and uses it in place of T_j(max) in its thermal checks.
+
+### mosfetOnResistancePoint
+
+`mosfet.json#/$defs/onResistancePoint` — one printed R_DS(on) row, used through `electrical.onResistancePoints[]`
+(and the same array in every `dies[].electrical` and MOSFET module switch position). Closed object. About 61 % of
+measured rows print R_DS(on) at two or more gate drives (10 V and 4.5 V; 4.5 / 2.5 / 1.8 V on logic-level parts); the
+single headline `onResistance` could hold only one of them.
+
+| Field | Type | Required | Unit | Description |
+|-------|------|----------|------|-------------|
+| `gateSourceVoltage` | number | **Yes** | V | V_GS of the row, signed as printed (negative for P-channel); the same quantity as `onResistanceVgs` |
+| `drainCurrent` | number | No | A | I_D of the row, same convention as `onResistanceId`. Absent = not printed |
+| `junctionTemperature` | number | No | °C | T_J of the row: 25 under a "T_J = 25 °C unless otherwise noted" table, 125 for a row printed at 125 °C. A table that states only T_A or T_C states no junction temperature |
+| `onResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | Ohm | R_DS(on) of the row; same column rule as the headline (typical in `nominal`, maximum in `maximum`, a MAX-only value `{"maximum": x}`) |
+
+### mosfetGateChargePoint
+
+`mosfet.json#/$defs/gateChargePoint` — the gate charges printed under one set of test conditions, used through
+`electrical.gateChargePoints[]` (also per die and on MOSFET module switch positions). Closed object; at least one of
+the three charges. About 28 % of measured rows print Q_g at two or more gate drives (mostly 4.5 V and 10 V); Q_gs and
+Q_gd are almost always printed once.
+
+| Field | Type | Required | Unit | Description |
+|-------|------|----------|------|-------------|
+| `gateSourceVoltage` | number | **Yes** | V | V_GS of the test (the gate drive the charge is integrated to), signed as printed; the same quantity as `totalGateChargeVgs` |
+| `drainSourceVoltage` | number | No | V | V_DS (or test supply V_DD) of the test. Absent = not printed |
+| `drainCurrent` | number | No | A | I_D of the test. Absent = not printed |
+| `totalGateCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | one of these three | C | Q_g at this point: typical in `nominal`, maximum in `maximum`, a MAX-only value `{"maximum": x}` |
+| `gateSourceCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | one of these three | C | Q_gs at this point, same column rule |
+| `gateDrainCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | one of these three | C | Q_gd at this point, same column rule |
+
+**Headline and points.** The headline scalars (`onResistance` + `onResistanceVgs` / `onResistanceId`,
+`totalGateCharge` + `totalGateChargeVgs`, `gateSourceCharge`, `gateDrainCharge`) are unchanged and stay the values
+a consumer reads when it does not choose a gate drive. The arrays are optional and change no required set. When an
+array is present, Blade Runner checks that each headline value equals one point: every end the headline
+`onResistance` states is the same end of one point at the headline's V_GS (and I_D, where both state it); a headline
+charge (a plain number) is one printed end of the same quantity of one point, at `totalGateChargeVgs` where it is
+stated. It also checks that no two points share their conditions, that every printed value is positive, and flags as
+suspicious an R_DS(on) that rises as |V_GS| rises at the same I_D and T_J. A point carries only the conditions the
+datasheet prints for its row; absent means not printed, never inferred. A consumer with its own gate drive picks the
+point at that V_GS.
+
+Example (Vishay Si4896DY, document 71300, S09-0870-Rev. C; `examples/13_mosfet_ambient_only_si4896dy.json`):
+
+```json
+"onResistance": {"maximum": 0.0165}, "onResistanceVgs": 10, "onResistanceId": 10,
+"onResistancePoints": [
+  {"gateSourceVoltage": 10, "drainCurrent": 10, "junctionTemperature": 25, "onResistance": {"nominal": 0.0135, "maximum": 0.0165}},
+  {"gateSourceVoltage": 6.0, "drainCurrent": 8.0, "junctionTemperature": 25, "onResistance": {"nominal": 0.0175, "maximum": 0.022}}
+],
+"totalGateCharge": 3.4e-08, "gateSourceCharge": 7.5e-09, "gateDrainCharge": 1.1e-08,
+"gateChargePoints": [
+  {"gateSourceVoltage": 10, "drainSourceVoltage": 40, "drainCurrent": 10,
+   "totalGateCharge": {"nominal": 3.4e-08, "maximum": 4.1e-08},
+   "gateSourceCharge": {"nominal": 7.5e-09}, "gateDrainCharge": {"nominal": 1.1e-08}}
+]
+```
 
 ### mosfetDie
 
