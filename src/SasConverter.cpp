@@ -351,15 +351,53 @@ double rated_current(const json& el, const char* key, const std::string& name, c
     return i;
 }
 
-// The T_C = 25 C rating of a SAS continuousCurrentRating field (bodyDiodeContinuousCurrent, Alf 2026-12-27): a bare
-// number is that rating (rated_current); a list of {value, temperature, reference?} points yields its CASE point at
-// 25 C. A heatsink (T_H) or junction (T_J) point is never a case rating and a case point at another temperature is not
-// the 25 C one: a list without a case point at 25 C is refused InvalidValue, never derated or substituted. An unknown
-// reference, a malformed point or two different case ratings at 25 C are refused InvalidValue too.
-double rated_current_case_25c(const json& el, const char* key, const std::string& name, const std::string& why) {
-    if (!el.contains(key) || !el.at(key).is_array()) return rated_current(el, key, name, why);
+// The sign a MOSFET's signed current rating must carry (Alf 2026-12-27, the TAS ingest gate's _channel_sign_wanted):
+// ratings keep the sign the datasheet prints, negative on a pChannel part, positive on an nChannel one, either when
+// part.subType states neither.
+enum class RatingSign { POSITIVE, NEGATIVE, EITHER };
+
+RatingSign mosfet_rating_sign(const json& ds) {
+    if (!ds.contains("part") || !ds.at("part").is_object() || !ds.at("part").contains("subType")) return RatingSign::EITHER;
+    const json& sub = ds.at("part").at("subType");
+    if (sub == "pChannel") return RatingSign::NEGATIVE;
+    if (sub == "nChannel") return RatingSign::POSITIVE;
+    return RatingSign::EITHER;
+}
+
+// Whether v is a nonzero finite current whose sign agrees with `sign`.
+bool signed_current_ok(double v, RatingSign sign) {
+    if (!std::isfinite(v) || v == 0.0) return false;
+    if (sign == RatingSign::POSITIVE) return v > 0.0;
+    if (sign == RatingSign::NEGATIVE) return v < 0.0;
+    return true;
+}
+
+const char* rating_sign_words(RatingSign sign) {
+    if (sign == RatingSign::POSITIVE) return "a positive current (an nChannel part)";
+    if (sign == RatingSign::NEGATIVE) return "a negative current (a pChannel part keeps the printed sign)";
+    return "a nonzero current";
+}
+
+// The magnitude of the T_C = 25 C rating of a SAS continuousCurrentRating field (bodyDiodeContinuousCurrent, Alf
+// 2026-12-27) of a MOSFET: a bare number is that rating; a list of {value, temperature, reference?} points yields its
+// CASE point at 25 C. A heatsink (T_H) or junction (T_J) point is never a case rating and a case point at another
+// temperature is not the 25 C one: a list without a case point at 25 C is refused InvalidValue, never derated or
+// substituted. An unknown reference, a malformed point or two different case ratings at 25 C are refused InvalidValue
+// too. The rating keeps the printed sign (`sign`, from mosfet_rating_sign): a zero, or a sign that contradicts the
+// stated channel, is refused (a bare number MissingField, as rated_current refuses it; a point InvalidValue). The
+// magnitude is returned: the caller works in source-to-drain current.
+double rated_current_case_25c(const json& el, const char* key, const std::string& name, const std::string& why,
+                              RatingSign sign) {
     const std::string f = std::string("manufacturerInfo.datasheetInfo.electrical.") + key;
     const std::string who = "'" + name + "' electrical." + key;
+    if (!el.contains(key) || !el.at(key).is_array()) {
+        if (!el.contains(key) || !el.at(key).is_number())
+            fail(SasErrorReason::MissingField, {f}, "'" + name + "' states no electrical." + key + ", " + why);
+        const double i = el.at(key).get<double>();
+        if (!signed_current_ok(i, sign))
+            fail(SasErrorReason::MissingField, {f}, who + " = " + num(i) + " is not " + rating_sign_words(sign));
+        return std::fabs(i);
+    }
     std::optional<double> at25;
     for (const json& p : el.at(key)) {
         if (!p.is_object() || !p.contains("value") || !p.contains("temperature") || !p.at("value").is_number() ||
@@ -380,9 +418,10 @@ double rated_current_case_25c(const json& el, const char* key, const std::string
     if (!at25)
         fail(SasErrorReason::InvalidValue, {f}, who + " states no case-referred rating at Tc = 25 C (a heatsink or "
              "junction point is not one), " + why);
-    if (!(*at25 > 0.0) || !std::isfinite(*at25))
-        fail(SasErrorReason::InvalidValue, {f}, who + " at Tc = 25 C is not a positive current");
-    return *at25;
+    if (!signed_current_ok(*at25, sign))
+        fail(SasErrorReason::InvalidValue, {f}, who + " at Tc = 25 C (" + num(*at25) + ") is not " +
+             rating_sign_words(sign));
+    return std::fabs(*at25);
 }
 
 // The PEAS behavioral piecewiseLinearDiode atom (S10, peas.json; pins anode, cathode).
@@ -538,7 +577,8 @@ std::pair<json, json> mosfet_parasitics(const json& peas, const std::string& nam
     const FitCurrentSource iSource = stated ? FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT
                                             : FitCurrentSource::BODY_DIODE_CURVE_LAST_POINT;
     const double iRated = stated ? rated_current_case_25c(el, "bodyDiodeContinuousCurrent", name,
-                                                          "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)")
+                                                          "the I_S of the fit range and of v_min = -(Vf + Rd*I_S)",
+                                                          mosfet_rating_sign(ds))
                                  : bd.xy.x.back();
     const LinearDiodeFit fit = fit_vf_rd(bd, iRated, iSource, bdField, name);
     const double vClamp = fit.forwardVoltage + fit.resistance * iRated;

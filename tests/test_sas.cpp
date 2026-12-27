@@ -1693,3 +1693,65 @@ TEST_CASE("SAS DATASHEET MOSFET body-diode I_S from a point list: only the case 
         json::parse(R"([{"value":46,"temperature":25,"reference":"ambient"}])");
     CHECK_THROWS(SAS::sas_to_cias(amb, real, kCard));
 }
+
+// A MOSFET's I_S keeps the printed sign (Alf 2026-12-27, the TAS ingest gate's _channel_sign_wanted): negative on a
+// pChannel part, positive on an nChannel one, either when no channel is stated. The lowering uses its magnitude. A
+// zero or a sign that contradicts the stated channel is refused (bare number MissingField, point InvalidValue).
+// TEST INPUT: IPP65R045C7 with its subType switched to pChannel where the case needs a P-channel record; the body
+// diode curve and the 46 A are the same, so the P-channel lowering must equal the N-channel one.
+TEST_CASE("SAS DATASHEET MOSFET body-diode I_S keeps the printed sign of its channel", "[sas][wp0a2][mosfet][is-sign]") {
+    using namespace wp0a2;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const std::vector<std::string> isField{"manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent"};
+    const SAS::SasLowering n = SAS::sas_lower(ipp045_with_body_diode(), real, kCard);
+    auto pchannel = [] {
+        json d = ipp045_with_body_diode();
+        ds_of(d, "mosfet")["part"]["subType"] = "pChannel";
+        return d;
+    };
+    // P-channel, plain -46 A: accepted, I_S = 46 A.
+    json pBare = pchannel();
+    ds_of(pBare, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = -46.0;
+    const SAS::SasLowering pb = SAS::sas_lower(pBare, real, kCard);
+    CHECK(pb.bodyDiode->ratedCurrent == 46.0);
+    CHECK(pb.bodyDiode->ratedCurrentSource == SAS::FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT);
+    CHECK(pb.bodyDiode->forwardVoltage == n.bodyDiode->forwardVoltage);
+    CHECK(pb.bodyDiode->resistance == n.bodyDiode->resistance);
+    CHECK(pb.coss->belowZeroVoltage == n.coss->belowZeroVoltage);
+    // P-channel, point list with a -46 A case point at 25 C: accepted, I_S = 46 A.
+    json pList = pchannel();
+    ds_of(pList, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] =
+        json::parse(R"([{"value":-46,"temperature":25},{"value":-30,"temperature":100}])");
+    const SAS::SasLowering pl = SAS::sas_lower(pList, real, kCard);
+    CHECK(pl.bodyDiode->ratedCurrent == 46.0);
+    CHECK(pl.bodyDiode->forwardVoltage == n.bodyDiode->forwardVoltage);
+    CHECK(pl.coss->belowZeroVoltage == n.coss->belowZeroVoltage);
+    // P-channel with a positive I_S: refused, bare and as a point.
+    json pPos = pchannel();
+    CHECK(refusal([&] { SAS::sas_to_cias(pPos, real, kCard); }) == R::MissingField);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(pPos, real, kCard); }) == isField);
+    ds_of(pPos, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(R"([{"value":46,"temperature":25}])");
+    CHECK(refusal([&] { SAS::sas_to_cias(pPos, real, kCard); }) == R::InvalidValue);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(pPos, real, kCard); }) == isField);
+    // N-channel with a negative I_S: refused, bare and as a point.
+    json nNeg = ipp045_with_body_diode();
+    ds_of(nNeg, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = -46.0;
+    CHECK(refusal([&] { SAS::sas_to_cias(nNeg, real, kCard); }) == R::MissingField);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(nNeg, real, kCard); }) == isField);
+    ds_of(nNeg, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(R"([{"value":-46,"temperature":25}])");
+    CHECK(refusal([&] { SAS::sas_to_cias(nNeg, real, kCard); }) == R::InvalidValue);
+    CHECK(refusal_fields([&] { SAS::sas_to_cias(nNeg, real, kCard); }) == isField);
+    // Zero: refused on either channel, bare and as a point.
+    for (const char* ch : {"nChannel", "pChannel"}) {
+        INFO(ch);
+        json z = ipp045_with_body_diode();
+        ds_of(z, "mosfet")["part"]["subType"] = ch;
+        ds_of(z, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = 0.0;
+        CHECK(refusal([&] { SAS::sas_to_cias(z, real, kCard); }) == R::MissingField);
+        CHECK(refusal_fields([&] { SAS::sas_to_cias(z, real, kCard); }) == isField);
+        ds_of(z, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(R"([{"value":0,"temperature":25}])");
+        CHECK(refusal([&] { SAS::sas_to_cias(z, real, kCard); }) == R::InvalidValue);
+        CHECK(refusal_fields([&] { SAS::sas_to_cias(z, real, kCard); }) == isField);
+    }
+}

@@ -66,8 +66,10 @@
 //                  squares over [0.1 I_S, I_S] on the curve resampled uniformly in current (LinearDiodeFit), refused
 //                  if the curve does not cover that range. A record without bodyDiodeContinuousCurrent is accepted
 //                  (Alf 2026-12-14, ruling 146): I_S is then the last drawn current of the curve, everywhere above, and
-//                  LinearDiodeFit / DiodeCardFit.ratedCurrentSource = BODY_DIODE_CURVE_LAST_POINT says so. A value that is
-//                  present but not a positive current is refused as before.
+//                  LinearDiodeFit / DiodeCardFit.ratedCurrentSource = BODY_DIODE_CURVE_LAST_POINT says so. A stated I_S
+//                  keeps the printed sign (Alf 2026-12-27): negative on a pChannel part, positive on an nChannel one,
+//                  either when part.subType states neither; its magnitude is I_S everywhere above. A zero, or a sign
+//                  that contradicts the stated channel, is refused (a bare number MissingField, a point InvalidValue).
 //                  PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
 //                  piecewiseLinearDiode {Vf, Rd, offState from the request}. SPICE_DIODE_CARD: a diode atom stating
 //                  forwardVoltage = Vf + Rd * I_S at forwardVoltageAt = I_S, reverseVoltage = drainSourceVoltage,
