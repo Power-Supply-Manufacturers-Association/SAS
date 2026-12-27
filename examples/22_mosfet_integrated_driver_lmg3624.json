@@ -15,7 +15,7 @@
         },
         "electrical": {
           "drainSourceVoltage": 700,
-          "onResistance": {"maximum": 0.155},
+          "onResistance": {"nominal": 0.155, "maximum": 0.22},
           "onResistanceId": 3,
           "outputCapacitance": 2.9e-11,
           "capacitanceMeasurementVds": 400,

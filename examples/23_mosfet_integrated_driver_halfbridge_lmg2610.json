@@ -21,7 +21,7 @@
             "subType": "nChannel",
             "electrical": {
               "drainSourceVoltage": 650,
-              "onResistance": {"maximum": 0.17},
+              "onResistance": {"nominal": 0.17},
               "onResistanceId": 3,
               "outputCapacitance": 2.2e-11,
               "capacitanceMeasurementVds": 400,
@@ -35,7 +35,7 @@
             "subType": "nChannel",
             "electrical": {
               "drainSourceVoltage": 650,
-              "onResistance": {"maximum": 0.248},
+              "onResistance": {"nominal": 0.248},
               "onResistanceId": 1.75,
               "outputCapacitance": 2.24e-11,
               "capacitanceMeasurementVds": 400,

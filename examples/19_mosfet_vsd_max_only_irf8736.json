@@ -16,7 +16,7 @@
         },
         "electrical": {
           "drainSourceVoltage": 30.0,
-          "onResistance": {"maximum": 0.0048},
+          "onResistance": {"nominal": 0.0039, "maximum": 0.0048},
           "onResistanceVgs": 10,
           "gateThresholdVoltage": {
             "minimum": 1.35,
@@ -114,6 +114,18 @@
             "fields": [
               "electrical.bodyDiodeForwardVoltage",
               "electrical.bodyDiodeForwardVoltageTestConditions"
+            ]
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf8736-datasheet-en.pdf",
+            "retrievedDate": "2026-12-06",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-27",
+            "verificationMethod": "R_DS(on) row, page 2: typical 3.9 mOhm, maximum 4.8 mOhm at V_GS = 10 V, I_D = 18 A, T_J = 25 C.",
+            "fields": [
+              "electrical.onResistance"
             ]
           }
         ]
