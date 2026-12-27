@@ -245,7 +245,7 @@
         },
         "currentRatingPoint": {
             "title": "currentRatingPoint",
-            "description": "One continuous current rating at a stated case temperature: I_C of an IGBT, I_D of a MOSFET.",
+            "description": "One continuous current rating at a stated temperature: I_C of an IGBT, I_D of a MOSFET. The temperature is the case temperature T_C unless reference is 'heatsink', in which case it is the heatsink temperature T_H (Infineon XHP modules print 'I_D 1000 A at T_H = 45 C'). A heatsink-referred rating is not a case rating and is never read as one.",
             "type": "object",
             "properties": {
                 "value": {
@@ -253,8 +253,15 @@
                     "type": "number"
                 },
                 "temperature": {
-                    "description": "Case temperature of this rating, in Celsius",
+                    "description": "Temperature of this rating, in Celsius: the case temperature T_C, or the heatsink temperature T_H when reference is 'heatsink'",
                     "type": "number"
+                },
+                "reference": {
+                    "description": "What the temperature is measured at: 'case' (T_C) or 'heatsink' (T_H). Absent means 'case'.",
+                    "enum": [
+                        "case",
+                        "heatsink"
+                    ]
                 }
             },
             "required": [
@@ -265,7 +272,7 @@
         },
         "continuousCurrentRating": {
             "title": "continuousCurrentRating",
-            "description": "Continuous current rating referred to the case, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the case temperature of each rating, one point per temperature.",
+            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. A point is case-referred (T_C) unless its reference is 'heatsink', in which case it is rated at heatsink temperature T_H.",
             "oneOf": [
                 {
                     "type": "number"

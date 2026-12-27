@@ -1,0 +1,165 @@
+{
+  "module": {
+    "manufacturerInfo": {
+      "name": "Infineon",
+      "reference": "FF1300UXTR23T2M1P",
+      "status": "production",
+      "datasheetUrl": "https://www.infineon.com/assets/row/public/documents/60/49/infineon-ff1300uxtr23t2m1p-datasheet-en.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "FF1300UXTR23T2M1P",
+          "technology": "SiC",
+          "case": "AG-XHP2K23",
+          "package": "AG-XHP2K23",
+          "qualification": "Industrial, Traction"
+        },
+        "electrical": {
+          "topology": "halfBridge",
+          "switchTechnology": "sicMosfet",
+          "numberOfSwitches": 2,
+          "switch": {
+            "drainSourceVoltage": 2300,
+            "gateSourceVoltageMax": 20,
+            "continuousDrainCurrent": [
+              {
+                "value": 1000,
+                "temperature": 45,
+                "reference": "heatsink"
+              }
+            ],
+            "pulsedDrainCurrent": 3000,
+            "onResistance": {"nominal": 0.00127, "maximum": 0.00159},
+            "onResistanceVgs": 15,
+            "onResistanceId": 1500,
+            "gateThresholdVoltage": {
+              "minimum": 3.45,
+              "nominal": 4.2,
+              "maximum": 5.15
+            },
+            "totalGateCharge": 3.98e-06,
+            "inputCapacitance": 1.43e-07,
+            "outputCapacitance": 3.08e-09,
+            "reverseTransferCapacitance": 1.5e-10,
+            "capacitanceMeasurementVds": 1500,
+            "internalGateResistance": {
+              "nominal": 1.5
+            },
+            "turnOnDelay": {
+              "nominal": 2.1e-07
+            },
+            "riseTime": {
+              "nominal": 9.5e-08
+            },
+            "turnOffDelay": {
+              "nominal": 3.8e-07
+            },
+            "fallTime": {
+              "nominal": 8.5e-08
+            },
+            "bodyDiodeForwardVoltage": {
+              "nominal": 5,
+              "maximum": 6.25
+            },
+            "bodyDiodeForwardVoltageTestConditions": {
+              "sourceCurrent": 1500,
+              "gateSourceVoltage": -5,
+              "junctionTemperature": 25
+            }
+          },
+          "switchingEnergy": {
+            "turnOnEnergy": 0.305,
+            "turnOffEnergy": 0.22,
+            "reverseRecoveryEnergy": 0.00435,
+            "testVoltage": 1500,
+            "testCurrent": 1500,
+            "junctionTemperature": 25
+          },
+          "isolationVoltage": 4000,
+          "ntcIntegrated": true,
+          "ntcRatedResistance": 5000,
+          "ntcBValue": 3433
+        },
+        "thermal": {
+          "junctionTemperatureMax": 175,
+          "junctionTemperatureMin": -40,
+          "storageTemperature": {
+            "minimum": -40,
+            "maximum": 150
+          }
+        },
+        "mechanical": {
+          "length": {
+            "nominal": 0.14,
+            "minimum": 0.1396,
+            "maximum": 0.1404
+          },
+          "width": {
+            "nominal": 0.0998,
+            "minimum": 0.0994,
+            "maximum": 0.1002
+          },
+          "height": {
+            "nominal": 0.04
+          },
+          "weight": 1.02,
+          "terminalStyle": "screw"
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Infineon datasheet",
+            "sourceUrl": "https://www.infineon.com/assets/row/public/documents/60/49/infineon-ff1300uxtr23t2m1p-datasheet-en.pdf",
+            "retrievedDate": "2026-12-24",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-27",
+            "fields": [
+              "electrical.topology",
+              "electrical.switchTechnology",
+              "electrical.numberOfSwitches",
+              "part.technology",
+              "electrical.switch.drainSourceVoltage",
+              "electrical.switch.gateSourceVoltageMax",
+              "electrical.switch.continuousDrainCurrent",
+              "electrical.switch.pulsedDrainCurrent",
+              "electrical.switch.onResistance",
+              "electrical.switch.onResistanceVgs",
+              "electrical.switch.onResistanceId",
+              "electrical.switch.gateThresholdVoltage",
+              "electrical.switch.totalGateCharge",
+              "electrical.switch.inputCapacitance",
+              "electrical.switch.outputCapacitance",
+              "electrical.switch.reverseTransferCapacitance",
+              "electrical.switch.capacitanceMeasurementVds",
+              "electrical.switch.internalGateResistance",
+              "electrical.switch.turnOnDelay",
+              "electrical.switch.riseTime",
+              "electrical.switch.turnOffDelay",
+              "electrical.switch.fallTime",
+              "electrical.switch.bodyDiodeForwardVoltage",
+              "electrical.switch.bodyDiodeForwardVoltageTestConditions",
+              "electrical.switchingEnergy.turnOnEnergy",
+              "electrical.switchingEnergy.turnOffEnergy",
+              "electrical.switchingEnergy.reverseRecoveryEnergy",
+              "electrical.switchingEnergy.testVoltage",
+              "electrical.switchingEnergy.testCurrent",
+              "electrical.switchingEnergy.junctionTemperature",
+              "electrical.isolationVoltage",
+              "electrical.ntcIntegrated",
+              "electrical.ntcRatedResistance",
+              "electrical.ntcBValue",
+              "thermal.junctionTemperatureMax",
+              "thermal.junctionTemperatureMin",
+              "thermal.storageTemperature",
+              "mechanical.length",
+              "mechanical.width",
+              "mechanical.height",
+              "mechanical.weight",
+              "mechanical.terminalStyle"
+            ],
+            "verificationMethod": "I_D,DC 1000 A printed at T_vj = 175 C, V_GS = 15 V, T_H = 45 C (heatsink), Table 'Maximum rated values'."
+          }
+        ]
+      }
+    }
+  }
+}

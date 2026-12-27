@@ -461,11 +461,19 @@ A rating at the solder point (T_sp = 25 °C, as Nexperia prints it) or at the fo
 (T_F = 25 °C, Vishay small-signal sheets) or at the lead (T_L = 25 °C, onsemi) is the surface-mount equivalent of the case reference and
 counts as case-referred.
 
+**Heatsink-referred ratings.** Power modules whose baseplate is the heatsink interface (Infineon XHP)
+print the continuous current at a **heatsink** temperature: "I_D 1000 A at T_H = 45 °C". That is a list point with
+`reference: "heatsink"`: `[{"value": 1000, "temperature": 45, "reference": "heatsink"}]`. The point is rated at
+heatsink temperature T_H; it is **not** a case rating, is never written as a plain number, and a consumer never reads it
+as the T_C = 25 °C rating. A point without `reference` is case-referred, the meaning of every point written before the
+field existed. The same holds for the IGBT's `continuousCollectorCurrent`. See
+`examples/27_module_heatsink_rating_ff1300uxtr23t2m1p.json`.
+
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
 | `drainSourceVoltage` | number | **Yes** | V | V_DS max -- maximum drain-source voltage |
 | `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage. Not for an `integratedDriver` part (no gate pin) |
-| `continuousDrainCurrent` | number or array of `{value, temperature}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the case temperature (Celsius) of each rating. Case-referred only — a T_A figure goes in `ambientRatings` |
+| `continuousDrainCurrent` | number or array of `{value, temperature, reference?}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating: the case temperature, or the heatsink temperature T_H for a point with `reference: "heatsink"` (absent = `case`). A T_A figure goes in `ambientRatings` |
 | `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C, beside a plain-number `continuousDrainCurrent`; in the list form the 100 °C rating is a point of the list |
 | `pulsedDrainCurrent` | number | No | A | I_DM -- pulsed drain current |
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
@@ -926,7 +934,7 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 |-------|------|----------|------|-------------|
 | `collectorEmitterVoltage` | number | **Yes** | V | V_CE max -- maximum collector-emitter voltage |
 | `gateEmitterVoltageMax` | number | No | V | V_GE max -- maximum gate-emitter voltage |
-| `continuousCollectorCurrent` | number or array of `{value, temperature}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the case temperature (Celsius) of each rating, closed object, at least one point. Same type as the MOSFET's `continuousDrainCurrent` |
+| `continuousCollectorCurrent` | number or array of `{value, temperature, reference?}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating, closed object, at least one point: the case temperature, or the heatsink temperature T_H for a point with `reference: "heatsink"` (absent = `case`). Same type as the MOSFET's `continuousDrainCurrent` |
 | `collectorEmitterSaturation` | number | **Yes** | V | V_CE(sat) -- collector-emitter saturation voltage |
 | `collectorEmitterSaturationIc` | number | No | A | I_C at which V_CE(sat) is specified |
 | `collectorEmitterSaturationVge` | number | No | V | V_GE at which V_CE(sat) is specified |
@@ -1486,6 +1494,11 @@ available for subcircuit-sourced parts.
 For **baseplate-less modules** (e.g. Infineon EasyPACK) the datasheet quotes a
 junction-to-heatsink R_th(j-s); store it in `thermal.thermalResistanceJunctionCase` (the
 module bottom *is* the heatsink interface). R_th values are per switch position.
+
+A switch current the datasheet rates at a **heatsink** temperature (Infineon XHP: "I_D 1000 A at
+T_H = 45 °C") is a `continuousDrainCurrent` / `continuousCollectorCurrent` list point with
+`reference: "heatsink"` (see [Heatsink-referred ratings](#mosfetelectrical)), never a plain number and never
+a case rating.
 
 ### moduleElectrical
 

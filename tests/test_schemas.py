@@ -2903,3 +2903,61 @@ def test_module_switch_points(sas_validator, module_doc):
     assert_valid(sas_validator, module_doc)
     sw["onResistancePoints"] = [{"onResistance": {"maximum": 0.00144}}]
     assert_invalid(sas_validator, module_doc)
+
+
+# ---------------------------------------------------------------------------
+# currentRatingPoint.reference: case (default) | heatsink (Alf 2026-12-27). Infineon XHP modules print
+# "I_D 1000 A at T_H = 45 C": a heatsink-referred point, never a case rating.
+# ---------------------------------------------------------------------------
+
+HEATSINK_EXAMPLE = "27_module_heatsink_rating_ff1300uxtr23t2m1p.json"
+
+
+def test_heatsink_example_validates(sas_validator):
+    doc = _ex(HEATSINK_EXAMPLE)
+    assert_valid(sas_validator, doc)
+    assert _di(doc)["electrical"]["switch"]["continuousDrainCurrent"] == [
+        {"value": 1000, "temperature": 45, "reference": "heatsink"}]
+
+
+GOOD_REFERENCED = [[{"value": 1000, "temperature": 45, "reference": "heatsink"}],
+                   [{"value": 9, "temperature": 140, "reference": "case"}],
+                   [{"value": 195, "temperature": 25}, {"value": 1000, "temperature": 45, "reference": "heatsink"}]]
+BAD_REFERENCED = [[{"value": 1000, "temperature": 45, "reference": "ambient"}],
+                  [{"value": 1000, "temperature": 45, "reference": "Heatsink"}],
+                  [{"value": 1000, "temperature": 45, "reference": None}],
+                  [{"value": 1000, "reference": "heatsink"}]]
+
+
+@pytest.mark.parametrize("value", GOOD_REFERENCED)
+def test_current_point_reference_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_REFERENCED)
+def test_current_point_reference_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+def _igbt_with_current(current):
+    return {"igbt": {"manufacturerInfo": {"name": "X", "reference": "X", "datasheetInfo": {
+        "part": {"partNumber": "X", "technology": "Si"},
+        "electrical": {"collectorEmitterVoltage": 1200, "collectorEmitterSaturation": 1.7,
+                       "gateThresholdVoltage": {"nominal": 5.8}, "continuousCollectorCurrent": current},
+        "provenance": [{"source": "manufacturerDatasheet", "sourceUrl": "https://example.com/x.pdf",
+                        "retrievedDate": "2026-12-27"}]}}}}
+
+
+@pytest.mark.parametrize("value", GOOD_REFERENCED)
+def test_igbt_collector_current_point_reference_accepted(sas_validator, value):
+    assert_valid(sas_validator, _igbt_with_current(value))
+
+
+@pytest.mark.parametrize("value", BAD_REFERENCED)
+def test_igbt_collector_current_point_reference_rejected(sas_validator, value):
+    assert_valid(sas_validator, _igbt_with_current([{"value": 300, "temperature": 25}]))
+    assert_invalid(sas_validator, _igbt_with_current(value))
