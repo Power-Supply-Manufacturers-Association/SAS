@@ -547,8 +547,8 @@
           },
           "junctionTemperatureMax": 150.0,
           "junctionTemperatureMin": -55.0,
-          "thermalResistanceJunctionCase": {"nominal": 4.9},
-          "thermalResistanceJunctionAmbient": {"nominal": 147.0}
+          "thermalResistanceJunctionCase": {"maximum": 4.9},
+          "thermalResistanceJunctionAmbient": {"maximum": 147.0}
         }
       }
     }
