@@ -124,7 +124,10 @@
                                         }
                                     }
                                 }
-                            }
+                            },
+                            "required": [
+                                "technology"
+                            ]
                         }
                     ],
                     "unevaluatedProperties": false

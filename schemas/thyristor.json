@@ -113,7 +113,10 @@
                                         "series"
                                     ]
                                 }
-                            }
+                            },
+                            "required": [
+                                "technology"
+                            ]
                         }
                     ],
                     "unevaluatedProperties": false

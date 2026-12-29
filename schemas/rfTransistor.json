@@ -174,7 +174,10 @@
                                         "commonSource"
                                     ]
                                 }
-                            }
+                            },
+                            "required": [
+                                "technology"
+                            ]
                         }
                     ],
                     "unevaluatedProperties": false

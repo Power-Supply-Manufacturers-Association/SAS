@@ -1,0 +1,205 @@
+{
+  "bjt": {
+    "manufacturerInfo": {
+      "name": "Analog Devices",
+      "reference": "MAT14",
+      "description": "Matched Monolithic Quad Transistor",
+      "datasheetUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/MAT14.pdf",
+      "orderableCodes": [
+        {
+          "code": "MAT14ARZ"
+        },
+        {
+          "code": "MAT14ARZ-R7"
+        },
+        {
+          "code": "MAT14ARZ-RL"
+        }
+      ],
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "MAT14ARZ",
+          "series": "MAT14",
+          "case": "SOIC-14",
+          "technologyNotStated": true,
+          "subType": "npn",
+          "package": "14-Lead Standard Small Outline Package [SOIC_N]",
+          "dieConfiguration": "array"
+        },
+        "dies": [
+          {
+            "name": "Q1",
+            "subType": "npn",
+            "pins": [
+              "1",
+              "2",
+              "3"
+            ],
+            "electrical": {
+              "collectorEmitterVoltage": 40,
+              "collectorBaseVoltage": 40,
+              "collectorCurrent": 0.03,
+              "dcCurrentGain": {
+                "minimum": 300,
+                "nominal": 600
+              },
+              "saturationVoltage": 0.06,
+              "saturationVoltageIc": 0.001,
+              "transitionFrequency": 300000000.0,
+              "voltageNoiseDensity": 1.8e-09,
+              "voltageNoiseDensityFrequency": 1000,
+              "voltageNoiseDensityCollectorCurrent": 0.001
+            }
+          },
+          {
+            "name": "Q2",
+            "subType": "npn",
+            "pins": [
+              "5",
+              "6",
+              "7"
+            ],
+            "electrical": {
+              "collectorEmitterVoltage": 40,
+              "collectorBaseVoltage": 40,
+              "collectorCurrent": 0.03,
+              "dcCurrentGain": {
+                "minimum": 300,
+                "nominal": 600
+              },
+              "saturationVoltage": 0.06,
+              "saturationVoltageIc": 0.001,
+              "transitionFrequency": 300000000.0,
+              "voltageNoiseDensity": 1.8e-09,
+              "voltageNoiseDensityFrequency": 1000,
+              "voltageNoiseDensityCollectorCurrent": 0.001
+            }
+          },
+          {
+            "name": "Q3",
+            "subType": "npn",
+            "pins": [
+              "8",
+              "9",
+              "10"
+            ],
+            "electrical": {
+              "collectorEmitterVoltage": 40,
+              "collectorBaseVoltage": 40,
+              "collectorCurrent": 0.03,
+              "dcCurrentGain": {
+                "minimum": 300,
+                "nominal": 600
+              },
+              "saturationVoltage": 0.06,
+              "saturationVoltageIc": 0.001,
+              "transitionFrequency": 300000000.0,
+              "voltageNoiseDensity": 1.8e-09,
+              "voltageNoiseDensityFrequency": 1000,
+              "voltageNoiseDensityCollectorCurrent": 0.001
+            }
+          },
+          {
+            "name": "Q4",
+            "subType": "npn",
+            "pins": [
+              "12",
+              "13",
+              "14"
+            ],
+            "electrical": {
+              "collectorEmitterVoltage": 40,
+              "collectorBaseVoltage": 40,
+              "collectorCurrent": 0.03,
+              "dcCurrentGain": {
+                "minimum": 300,
+                "nominal": 600
+              },
+              "saturationVoltage": 0.06,
+              "saturationVoltageIc": 0.001,
+              "transitionFrequency": 300000000.0,
+              "voltageNoiseDensity": 1.8e-09,
+              "voltageNoiseDensityFrequency": 1000,
+              "voltageNoiseDensityCollectorCurrent": 0.001
+            }
+          }
+        ],
+        "matching": [
+          {
+            "baseEmitterVoltageMatch": {
+              "nominal": 0.0001,
+              "maximum": 0.0004
+            },
+            "testTemperature": 25
+          },
+          {
+            "baseEmitterVoltageMatchDrift": {
+              "nominal": 4e-07,
+              "maximum": 2e-06
+            },
+            "testCollectorCurrent": 0.0001,
+            "testCollectorBaseVoltage": 0
+          },
+          {
+            "currentGainMatch": {
+              "nominal": 0.01,
+              "maximum": 0.04
+            },
+            "testCollectorCurrent": 0.0001,
+            "testTemperature": 25
+          },
+          {
+            "baseCurrentMatch": {
+              "nominal": 2e-09,
+              "maximum": 1.3e-08
+            },
+            "testCollectorCurrent": 0.0001,
+            "testCollectorBaseVoltage": 0,
+            "testTemperature": 25
+          }
+        ],
+        "thermal": {
+          "thermalResistanceJunctionAmbient": {
+            "nominal": 115
+          },
+          "thermalResistanceJunctionCase": {
+            "nominal": 36
+          },
+          "junctionTemperatureMax": 150
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Analog Devices MAT14 data sheet Rev. A",
+            "sourceUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/MAT14.pdf",
+            "retrievedDate": "2026-12-13",
+            "fields": [
+              "part.partNumber",
+              "part.package",
+              "part.subType",
+              "part.dieConfiguration",
+              "dies",
+              "matching",
+              "thermal",
+              "manufacturerInfo.orderableCodes"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-29",
+            "verificationMethod": "V_CE(sat) 0.06 V Max. at I_C 1 mA, I_B 100 uA; h_FE at 10 uA to 1 mA; T_A 25 C"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Analog Devices MAT14 data sheet Rev. A",
+            "sourceUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/MAT14.pdf",
+            "retrievedDate": "2026-12-13",
+            "fields": [
+              "part.technology"
+            ],
+            "verification": "partNamed",
+            "verificationDate": "2026-12-29"
+          }
+        ]
+      }
+    }
+  }
+}

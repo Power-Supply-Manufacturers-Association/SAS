@@ -109,7 +109,10 @@
                                         "independent"
                                     ]
                                 }
-                            }
+                            },
+                            "required": [
+                                "technology"
+                            ]
                         }
                     ],
                     "unevaluatedProperties": false

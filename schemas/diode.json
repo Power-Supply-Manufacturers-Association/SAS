@@ -120,6 +120,9 @@
                                     ]
                                 }
                             }
+                        },
+                        {
+                            "$ref": "./utils.json#/$defs/technologyOrNotStated"
                         }
                     ],
                     "unevaluatedProperties": false
@@ -533,6 +536,9 @@
                             }
                         }
                     }
+                },
+                {
+                    "$ref": "./utils.json#/$defs/technologyNotStatedEvidence"
                 }
             ],
             "oneOf": [

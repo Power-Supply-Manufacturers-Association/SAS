@@ -130,7 +130,10 @@
                                 "subType": {
                                     "$ref": "#/$defs/topology"
                                 }
-                            }
+                            },
+                            "required": [
+                                "technology"
+                            ]
                         }
                     ],
                     "unevaluatedProperties": false

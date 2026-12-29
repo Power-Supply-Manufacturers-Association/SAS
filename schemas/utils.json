@@ -25,7 +25,7 @@
         },
         "part": {
             "title": "semiconductorPart",
-            "description": "Part identification shared by the SAS device files (led.json has its own). Extends the PEAS datasheetInfoPartBase with semiconductor-specific fields. Open base: each device file extends it by allOf, narrows or forbids the fields that do not apply to it, and seals the result with unevaluatedProperties: false.",
+            "description": "Part identification shared by the SAS device files (led.json has its own). Extends the PEAS datasheetInfoPartBase with semiconductor-specific fields. Open base: each device file extends it by allOf, narrows or forbids the fields that do not apply to it, and seals the result with unevaluatedProperties: false. technology is required by each device file, not here: bjt and diode also accept technologyNotStated in its place (technologyOrNotStated).",
             "allOf": [
                 {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/datasheetInfoPartBase"
@@ -85,12 +85,91 @@
                             ],
                             "description": "How the switch is commanded. 'externalGate' = the FET's gate is a pin of the part, driven by an external driver (every discrete MOSFET). 'integratedDriver' = the gate driver is inside the package and the part is commanded through a logic input pin (IN, INL / INH, HI / LI); the internal gate is not a pin (TI LMG3624 SLUSFB7C p1, p7: IN thresholds 1.7-2.45 V; LMG3100R017 SLUSF82C p1). With 'integratedDriver', gateThresholdVoltage and totalGateCharge are not required and are written only when the sheet prints them for the internal FET (LMG3100R017 SLUSF82C p5: Q_g 20 nC at V_GS = 5 V); a logic-input threshold is never a gateThresholdVoltage. Absent = an external gate (the meaning of every record written before this field). Never inferred from the part number. MOSFET only: every other device file forbids it."
                         }
-                    },
+                    }
+                }
+            ]
+        },
+        "technologyOrNotStated": {
+            "description": "The technology rule of the device files whose part may leave the material open: exactly one of technology and technologyNotStated.",
+            "properties": {
+                "technologyNotStated": {
+                    "description": "True when the maker's documents were read and name no semiconductor material. Never used for a material that was not looked for. Needs a provenance entry from the maker's documents that lists part.technology.",
+                    "$comment": "Only true is accepted. Written as not-false because quicktype, which generates the C++ types, stops on a boolean const.",
+                    "type": "boolean",
+                    "not": {
+                        "const": false
+                    }
+                }
+            },
+            "oneOf": [
+                {
                     "required": [
                         "technology"
                     ]
+                },
+                {
+                    "required": [
+                        "technologyNotStated"
+                    ]
                 }
             ]
+        },
+        "technologyNotStatedEvidence": {
+            "description": "Applied to datasheetInfo by the device files that accept part.technologyNotStated. The marker is a claim about the maker's documents, so it needs evidence: a provenance entry, not retracted, that comes from the maker, lists part.technology and records that the document was read. The schema can demand the evidence, not check that the claim is true. Same rule as CONAS ratingsNotPublished.",
+            "if": {
+                "required": [
+                    "part"
+                ],
+                "properties": {
+                    "part": {
+                        "required": [
+                            "technologyNotStated"
+                        ]
+                    }
+                }
+            },
+            "then": {
+                "required": [
+                    "provenance"
+                ],
+                "properties": {
+                    "provenance": {
+                        "contains": {
+                            "properties": {
+                                "source": {
+                                    "enum": [
+                                        "manufacturerDatasheet",
+                                        "manufacturerParametric",
+                                        "manufacturerDatabase"
+                                    ]
+                                },
+                                "fields": {
+                                    "contains": {
+                                        "enum": [
+                                            "part.technology",
+                                            "datasheetInfo.part.technology"
+                                        ]
+                                    }
+                                },
+                                "verification": {
+                                    "enum": [
+                                        "seriesConfirmed",
+                                        "partNamed",
+                                        "valuesReadFromSource"
+                                    ]
+                                },
+                                "retracted": {
+                                    "const": false
+                                }
+                            },
+                            "required": [
+                                "fields",
+                                "verification"
+                            ]
+                        }
+                    }
+                }
+            }
         },
         "semiconductorMaterial": {
             "description": "Semiconductor material of a die.",

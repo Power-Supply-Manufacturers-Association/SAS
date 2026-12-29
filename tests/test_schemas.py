@@ -3131,3 +3131,97 @@ def test_ambient_point_body_diode_current_stays_a_number(sas_validator):
     assert_valid(sas_validator, doc)
     pts[0]["bodyDiodeContinuousCurrent"] = [{"value": 2.8, "temperature": 25}]
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# part.technologyNotStated: bjt and diode only, in the place of technology, with maker's evidence
+# ---------------------------------------------------------------------------
+NO_TECH = {"source": "manufacturerDatasheet", "sourceName": "X data sheet", "fields": ["part.technology"],
+           "verification": "partNamed", "verificationDate": "2026-12-29"}
+NO_TECH_EXAMPLES = [("bjt", "30_bjt_quad_no_technology_mat14.json"),
+                    ("diode", "29_esd_typical_only_cj_pesd5v0l2bt_q.json")]
+
+
+def _no_tech(device, example, **evidence):
+    """The example with the marker instead of technology and one evidence entry; None drops a key of it."""
+    doc = _ex(example)
+    di = doc[device]["manufacturerInfo"]["datasheetInfo"]
+    di["part"].pop("technology", None)
+    di["part"]["technologyNotStated"] = True
+    di["provenance"] = [{k: v for k, v in {**NO_TECH, **evidence}.items() if v is not None}]
+    return doc, di
+
+
+def test_mat14_example_states_no_technology(sas_validator):
+    doc = _ex("30_bjt_quad_no_technology_mat14.json")
+    part = doc["bjt"]["manufacturerInfo"]["datasheetInfo"]["part"]
+    assert part["technologyNotStated"] is True and "technology" not in part
+    assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device, example", NO_TECH_EXAMPLES)
+@pytest.mark.parametrize("evidence", [
+    {}, {"fields": ["datasheetInfo.part.technology"]}, {"retracted": False},
+    {"source": "manufacturerParametric", "verification": "seriesConfirmed"}])
+def test_technology_not_stated_with_evidence(sas_validator, device, example, evidence):
+    assert_valid(sas_validator, _no_tech(device, example, **evidence)[0])
+
+
+@pytest.mark.parametrize("device, example", NO_TECH_EXAMPLES)
+@pytest.mark.parametrize("evidence", [
+    {"source": "distributor"}, {"source": "convention", "derivation": "x"}, {"fields": ["part.subType"]},
+    {"fields": None}, {"verification": "notAttempted"}, {"verification": None, "verificationDate": None},
+    {"retracted": True, "retractionReason": "superseded"}])
+def test_technology_not_stated_needs_maker_evidence(sas_validator, device, example, evidence):
+    assert_invalid(sas_validator, _no_tech(device, example, **evidence)[0])
+
+
+@pytest.mark.parametrize("device, example", NO_TECH_EXAMPLES)
+def test_technology_not_stated_without_provenance_rejected(sas_validator, device, example):
+    doc, di = _no_tech(device, example)
+    del di["provenance"]
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device, example", NO_TECH_EXAMPLES)
+def test_technology_or_marker_exactly_one(sas_validator, device, example):
+    doc, di = _no_tech(device, example)
+    di["part"]["technology"] = "Si"
+    assert_invalid(sas_validator, doc)      # both
+    del di["part"]["technologyNotStated"]
+    assert_valid(sas_validator, doc)        # technology alone
+    del di["part"]["technology"]
+    assert_invalid(sas_validator, doc)      # neither
+    di["part"]["technologyNotStated"] = False
+    assert_invalid(sas_validator, doc)      # false states nothing
+
+
+OTHER_DEVICES = [
+    ("mosfet", "01_mosfet_ipb017n10n5.json"), ("module", "03_module_ff2mr12w3m1h.json"),
+    ("thyristor", "08_thyristor_scr_bt151_500r.json"), ("optocoupler", "11_optocoupler_vo617a_3.json"),
+    ("jfet", "12_jfet_jfe150.json"), ("rfTransistor", "21_rftransistor_mrf101an.json")]
+
+
+@pytest.mark.parametrize("device, example", OTHER_DEVICES)
+def test_technology_still_required_on_other_devices(sas_validator, device, example):
+    doc = _ex(example)
+    assert_valid(sas_validator, doc)
+    del doc[device]["manufacturerInfo"]["datasheetInfo"]["part"]["technology"]
+    assert_invalid(sas_validator, doc)
+    assert_invalid(sas_validator, _no_tech(device, example)[0])
+
+
+def test_technology_still_required_on_igbt(sas_validator):
+    doc = _igbt()
+    assert_valid(sas_validator, doc)
+    di = doc["igbt"]["manufacturerInfo"]["datasheetInfo"]
+    del di["part"]["technology"]
+    assert_invalid(sas_validator, doc)
+    di["part"]["technologyNotStated"] = True
+    di["provenance"] = [NO_TECH]
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("device", ["bjt", "diode"])
+def test_seed_needs_no_technology(sas_validator, device):
+    assert_valid(sas_validator, {device: {}})

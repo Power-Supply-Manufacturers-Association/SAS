@@ -116,6 +116,9 @@
                                     ]
                                 }
                             }
+                        },
+                        {
+                            "$ref": "./utils.json#/$defs/technologyOrNotStated"
                         }
                     ],
                     "unevaluatedProperties": false
@@ -266,6 +269,9 @@
                             "dies"
                         ]
                     }
+                },
+                {
+                    "$ref": "./utils.json#/$defs/technologyNotStatedEvidence"
                 }
             ]
         },
