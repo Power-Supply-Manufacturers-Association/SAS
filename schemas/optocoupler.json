@@ -100,16 +100,19 @@
                                 "technology": {
                                     "description": "Material of the OUTPUT (detector) die, which decides the output behaviour; the emitter (GaAs / AlGaAs LED) is not recorded here."
                                 },
+                                "technologyNotStated": {
+                                    "description": "True when the maker's documents were read and name no material for the OUTPUT (detector) die. A material named only for the emitter, or for the product as a whole (such as a 'GaAs is used in Product' handling notice, which names no die), does not state the detector's. Needs a provenance entry from the maker's documents that lists part.technology."
+                                },
                                 "dieConfiguration": {
                                     "not": {}
                                 },
                                 "internalConnection": {
                                     "not": {}
                                 }
-                            },
-                            "required": [
-                                "technology"
-                            ]
+                            }
+                        },
+                        {
+                            "$ref": "./utils.json#/$defs/technologyOrNotStated"
                         }
                     ],
                     "unevaluatedProperties": false
@@ -290,6 +293,9 @@
                             }
                         }
                     }
+                },
+                {
+                    "$ref": "./utils.json#/$defs/technologyNotStatedEvidence"
                 }
             ]
         },

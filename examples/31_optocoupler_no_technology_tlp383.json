@@ -1,0 +1,111 @@
+{
+  "optocoupler": {
+    "manufacturerInfo": {
+      "name": "Toshiba",
+      "reference": "TLP383",
+      "datasheetUrl": "https://toshiba.semicon-storage.com/info/docget.jsp?did=28831&prodName=TLP383",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "TLP383",
+          "technologyNotStated": true,
+          "subType": "phototransistor",
+          "case": "SO6L"
+        },
+        "electrical": {
+          "numberOfChannels": 1,
+          "inputForwardCurrentMax": 0.05,
+          "inputReverseVoltageMax": 5,
+          "inputPowerDissipation": 0.1,
+          "inputForwardVoltage": {
+            "minimum": 1.1,
+            "nominal": 1.25,
+            "maximum": 1.4
+          },
+          "inputForwardVoltageCurrent": 0.01,
+          "collectorEmitterVoltage": 80,
+          "emitterCollectorVoltage": 7,
+          "collectorCurrent": 0.05,
+          "collectorDarkCurrent": {
+            "nominal": 1e-08,
+            "maximum": 8e-08
+          },
+          "collectorDarkCurrentVce": 48,
+          "currentTransferRatio": {
+            "minimum": 0.5,
+            "maximum": 6.0
+          },
+          "currentTransferRatioForwardCurrent": 0.005,
+          "currentTransferRatioVce": 5,
+          "outputPowerDissipation": 0.15,
+          "totalPowerDissipation": 0.25,
+          "isolation": {
+            "withstandVoltageRms": 5000,
+            "withstandVoltageDuration": 60,
+            "creepage": 0.008,
+            "clearance": 0.008,
+            "distanceThroughInsulation": 0.0004
+          }
+        },
+        "mechanical": {
+          "case": "SO6L",
+          "pinout": [
+            {
+              "pin": "1",
+              "name": "Anode",
+              "function": "anode"
+            },
+            {
+              "pin": "3",
+              "name": "Cathode",
+              "function": "cathode"
+            },
+            {
+              "pin": "4",
+              "name": "Emitter",
+              "function": "emitter"
+            },
+            {
+              "pin": "6",
+              "name": "Collector",
+              "function": "collector"
+            }
+          ]
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Toshiba TLP383 data sheet Rev. 10.0 (2026-09-11)",
+            "sourceUrl": "https://toshiba.semicon-storage.com/info/docget.jsp?did=28831&prodName=TLP383",
+            "retrievedDate": "2026-12-29",
+            "fields": [
+              "part.technology",
+              "part.subType",
+              "part.case",
+              "electrical.numberOfChannels",
+              "electrical.inputForwardCurrentMax",
+              "electrical.inputReverseVoltageMax",
+              "electrical.inputPowerDissipation",
+              "electrical.inputForwardVoltage",
+              "electrical.inputForwardVoltageCurrent",
+              "electrical.collectorEmitterVoltage",
+              "electrical.emitterCollectorVoltage",
+              "electrical.collectorCurrent",
+              "electrical.collectorDarkCurrent",
+              "electrical.collectorDarkCurrentVce",
+              "electrical.currentTransferRatio",
+              "electrical.currentTransferRatioForwardCurrent",
+              "electrical.currentTransferRatioVce",
+              "electrical.outputPowerDissipation",
+              "electrical.totalPowerDissipation",
+              "electrical.isolation",
+              "mechanical.pinout"
+            ],
+            "verification": "partNamed",
+            "verificationDate": "2026-12-30",
+            "verificationMethod": "CTR of the blank rank at IF 5 mA, VCE 5 V"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -296,8 +296,8 @@ field** — the device type is the top-level field name.
 | `case` | string | No | Package / case code (e.g., "TO-220", "SOT-23", "TO-263-3 (D2PAK)") |
 | `description` | string | No | Free-text part description as on the datasheet |
 | `aecQualification` | PEAS `aecQualification` | No | AEC standard and grade: `{standard*, grade}`, `standard` one of `Q100`, `Q101`, `Q102`, `Q103`, `Q104`, `Q200` |
-| `technology` | string (enum) | **Yes** (bjt and diode: or `technologyNotStated`) | `"Si"`, `"SiC"`, `"GaN"`, `"GaAs"`, `"Ge"` |
-| `technologyNotStated` | boolean, only `true` | No | **bjt and diode only** (every other device file rejects it). The maker's documents were read and name no semiconductor material. Stands in the place of `technology`; see [technology](#technology) |
+| `technology` | string (enum) | **Yes** (bjt, diode and optocoupler: or `technologyNotStated`) | `"Si"`, `"SiC"`, `"GaN"`, `"GaAs"`, `"Ge"` |
+| `technologyNotStated` | boolean, only `true` | No | **bjt, diode and optocoupler only** (every other device file rejects it). The maker's documents were read and name no semiconductor material (optocoupler: none for the output die). Stands in the place of `technology`; see [technology](#technology) |
 | `subType` | string (enum) | No | Per-device subtype — a **closed enum narrowed by each device file**, see [subType values](#subtype) |
 | `package` | string | No | Manufacturer's exact package designation (e.g. "PG-TDSON-8"); complements the generic `case` code |
 | `qualification` | string | No | Qualification grade (e.g. "Industrial", "Automotive (AEC-Q101)") |
@@ -1350,7 +1350,8 @@ LED input, photo-detector output, galvanic isolation barrier. `part.subType` is 
 Optical gate-drive couplers (TLP250, HCPL-3120, ACPL-332J) are `gateDriver` here. Boundaries: a part
 the vendor sells as a PhotoMOS / photorelay / solid-state relay is an EMAS relay (technology
 `solidState`); an optical isolation amplifier (TLP78xx) is CTAS; magnetic and capacitive isolators are
-AAS / CTAS. `part.technology` is the material of the output (detector) die.
+AAS / CTAS. `part.technology` is the material of the output (detector) die; a part whose documents name none for it
+carries `part.technologyNotStated` instead (see [technology](#technology)).
 
 `datasheetInfo`: `part` and `electrical` required (no `dies[]`). Channels, not die: a multi-channel
 part states `electrical.numberOfChannels` and every value is per channel; `part.dieConfiguration` and
@@ -2043,7 +2044,7 @@ same ten values), where it states the *required* device type.
 
 ### technology
 
-Semiconductor material (`utils.json#/$defs/semiconductorMaterial`): `part.technology` (required, see below for bjt and diode) and
+Semiconductor material (`utils.json#/$defs/semiconductorMaterial`): `part.technology` (required, see below for bjt, diode and optocoupler) and
 the requirement-side `allowedTechnologies`.
 
 | Value | Description |
@@ -2054,7 +2055,7 @@ the requirement-side `allowedTechnologies`.
 | `"GaAs"` | Gallium Arsenide |
 | `"Ge"` | Germanium |
 
-**A part whose sheet names no material.** A `bjt` or `diode` part carries exactly one of `technology` and
+**A part whose sheet names no material.** A `bjt`, `diode` or `optocoupler` part carries exactly one of `technology` and
 `technologyNotStated: true`, never both, never neither. All other device files require `technology`.
 
 - The marker is a claim about the maker's documents, so the record must back it: at least one
@@ -2064,8 +2065,12 @@ the requirement-side `allowedTechnologies`.
   that the evidence is there, not that the claim is true.
 - A material nobody has looked for is not "not stated": leave the record out until its sheet is read.
 - A reader that finds the marker treats the material as unknown. It must not read it as `Si`.
+- On an `optocoupler` the field is the material of the output (detector) die, so the marker says that no material
+  is named for that die. A material named for the emitter, or for the product as a whole ("GaAs (Gallium Arsenide)
+  is used in Product", the handling notice Toshiba prints on every photocoupler), is not the detector's: do not
+  store it as `technology`.
 
-See `examples/30_bjt_quad_no_technology_mat14.json`.
+See `examples/30_bjt_quad_no_technology_mat14.json` and `examples/31_optocoupler_no_technology_tlp383.json`.
 
 ### moduleTopology
 

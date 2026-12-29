@@ -368,6 +368,7 @@ SAS/
 |   +-- 25_diode_sic_vf_leakage_c4d40120d.json  SiC Schottky: V_F / I_R typ + max with their T_j and V_R, I_FSM 10 ms half sine
 |   +-- 29_esd_typical_only_cj_pesd5v0l2bt_q.json  ESD diode whose sheet prints C_d TYP only ({"nominal": 7.5e-11} at V_R = 0 V)
 |   +-- 30_bjt_quad_no_technology_mat14.json  matched NPN quad whose sheet names no semiconductor material (part.technologyNotStated)
+|   +-- 31_optocoupler_no_technology_tlp383.json  phototransistor coupler whose sheet names no detector material (part.technologyNotStated)
 |   +-- 32_thyristor_quadrac_q4006lttp.json  400 V / 6 A quadrac: triac with a built-in trigger diac (V_BO 33 V to 43 V)
 |   +-- 33_thyristor_quadrac_alternistor_q6015lthtp.json  600 V / 15 A alternistor quadrac
 |
@@ -517,7 +518,7 @@ Key features demonstrated:
 
 | Section | Key Fields |
 |---------|------------|
-| **part** | partNumber, technology (bjt and diode: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
+| **part** | partNumber, technology (bjt, diode and optocoupler: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
 | **thermal** | R_th(j-c), R_th(j-a), R_th(c-s), T_j min/max, fosterNetwork |
 | **mechanical** | assemblyType (PEAS connectionType: smt/tht/chassis/...), case, length, width, height, weight |
 | **provenance** | data-source trail: source, sourceName, sourceUrl, retrievedDate, fields |

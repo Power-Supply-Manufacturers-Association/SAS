@@ -3134,12 +3134,13 @@ def test_ambient_point_body_diode_current_stays_a_number(sas_validator):
 
 
 # ---------------------------------------------------------------------------
-# part.technologyNotStated: bjt and diode only, in the place of technology, with maker's evidence
+# part.technologyNotStated: bjt, diode and optocoupler only, in the place of technology, with maker's evidence
 # ---------------------------------------------------------------------------
 NO_TECH = {"source": "manufacturerDatasheet", "sourceName": "X data sheet", "fields": ["part.technology"],
            "verification": "partNamed", "verificationDate": "2026-12-29"}
 NO_TECH_EXAMPLES = [("bjt", "30_bjt_quad_no_technology_mat14.json"),
-                    ("diode", "29_esd_typical_only_cj_pesd5v0l2bt_q.json")]
+                    ("diode", "29_esd_typical_only_cj_pesd5v0l2bt_q.json"),
+                    ("optocoupler", "11_optocoupler_vo617a_3.json")]
 
 
 def _no_tech(device, example, **evidence):
@@ -3155,6 +3156,13 @@ def _no_tech(device, example, **evidence):
 def test_mat14_example_states_no_technology(sas_validator):
     doc = _ex("30_bjt_quad_no_technology_mat14.json")
     part = doc["bjt"]["manufacturerInfo"]["datasheetInfo"]["part"]
+    assert part["technologyNotStated"] is True and "technology" not in part
+    assert_valid(sas_validator, doc)
+
+
+def test_tlp383_example_states_no_detector_technology(sas_validator):
+    doc = _ex("31_optocoupler_no_technology_tlp383.json")
+    part = doc["optocoupler"]["manufacturerInfo"]["datasheetInfo"]["part"]
     assert part["technologyNotStated"] is True and "technology" not in part
     assert_valid(sas_validator, doc)
 
@@ -3198,7 +3206,7 @@ def test_technology_or_marker_exactly_one(sas_validator, device, example):
 
 OTHER_DEVICES = [
     ("mosfet", "01_mosfet_ipb017n10n5.json"), ("module", "03_module_ff2mr12w3m1h.json"),
-    ("thyristor", "08_thyristor_scr_bt151_500r.json"), ("optocoupler", "11_optocoupler_vo617a_3.json"),
+    ("thyristor", "08_thyristor_scr_bt151_500r.json"),
     ("jfet", "12_jfet_jfe150.json"), ("rfTransistor", "21_rftransistor_mrf101an.json")]
 
 
@@ -3222,6 +3230,6 @@ def test_technology_still_required_on_igbt(sas_validator):
     assert_invalid(sas_validator, doc)
 
 
-@pytest.mark.parametrize("device", ["bjt", "diode"])
+@pytest.mark.parametrize("device", ["bjt", "diode", "optocoupler"])
 def test_seed_needs_no_technology(sas_validator, device):
     assert_valid(sas_validator, {device: {}})
