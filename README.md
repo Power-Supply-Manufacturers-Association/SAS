@@ -225,6 +225,7 @@ document.
 - **part.subType** -- `scr` / `triac` / `sidac` / `diac` / `surgeProtector` (a part sold as a protector is a `surgeProtector` even when its silicon is a sidac). Thyristor modules and press-pack discs are not this file
 - **electrical** -- V_DRM, V_RRM, conduction direction, I_T(RMS) / I_T(AV) + the case/ambient/lead temperature they are rated at, I_TSM as an array `{current, duration, shape: halfSine|fullSine}`, I^2t + duration, di/dt, dV/dt (gate open) + T_j, I_GT, V_GT, I_L, I_H, gate ratings, V_T + current, off-state leakage per condition, t_gt, t_q, isolated-tab V_isol / C_isol; triac only: per-quadrant gate figures (Q1..Q4), dI_com/dt, dV_com/dt; breakover devices: V_(BO) + ramp, impulse V_(BO) + dv/dt and di/dt, I_(BO), breakback; protectors: `peakPulseCurrents[]` `{current, waveform}` (one per printed impulse, waveform required, PEAS `surgeWaveform`), C_off per bias. A/us is stored as A/s
 - **headline ratings per member** -- scr: V_DRM + an on-state current; triac: V_DRM + I_T(RMS); sidac/diac: V_(BO); surgeProtector: V_DRM + V_(BO) + peakPulseCurrents
+- **quadrac** -- a `triac` with `electrical.integratedTriggerDiac` (the built-in diac's V_BO). It is triggered by a voltage, not by a gate current
 - **dies** -- multi-line protectors: required once `part.dieConfiguration` is `dual`/`array`, mutually exclusive with the package `electrical`
 - Pinout: triac MT1/MT2 use the PEAS pin functions `mainTerminal1` / `mainTerminal2`
 
@@ -366,6 +367,8 @@ SAS/
 |   +-- 24_mosfet_gan_switching_times_lmg3422r030.json  switching times as dimensionWithTolerance, t_f printed MAX-only ({"maximum": 2.1e-8})
 |   +-- 25_diode_sic_vf_leakage_c4d40120d.json  SiC Schottky: V_F / I_R typ + max with their T_j and V_R, I_FSM 10 ms half sine
 |   +-- 29_esd_typical_only_cj_pesd5v0l2bt_q.json  ESD diode whose sheet prints C_d TYP only ({"nominal": 7.5e-11} at V_R = 0 V)
+|   +-- 32_thyristor_quadrac_q4006lttp.json  400 V / 6 A quadrac: triac with a built-in trigger diac (V_BO 33 V to 43 V)
+|   +-- 33_thyristor_quadrac_alternistor_q6015lthtp.json  600 V / 15 A alternistor quadrac
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests

@@ -69,6 +69,7 @@ optocoupler records
   - [thyristorPeakPulseCurrent](#thyristorpeakpulsecurrent)
   - [thyristorOffStateCurrent](#thyristoroffstatecurrent)
   - [thyristorOffStateCapacitance](#thyristoroffstatecapacitance)
+  - [thyristorIntegratedTriggerDiac](#thyristorintegratedtriggerdiac)
   - [thyristorDie](#thyristordie)
 - [JFET Sections](#jfet-sections)
   - [jfetElectrical](#jfetelectrical)
@@ -1103,6 +1104,10 @@ press-pack discs (Infineon TT/TD/DD, Vishay VS-..RIA) are not this file.
   `commonAnode`, `commonCathode`, `series`.
 - **Triac-only fields**: `quadrantRatings`, `criticalRateOfChangeCommutatingCurrent` and
   `criticalRateOfRiseCommutatingVoltage` are refused on any other member.
+- **Quadrac**: a triac with a trigger diac built into its gate lead is `subType` `triac` plus
+  `electrical.integratedTriggerDiac` ([thyristorIntegratedTriggerDiac](#thyristorintegratedtriggerdiac)).
+  The block requires `subType` `triac`, and beside it the main-terminal `breakoverVoltage`,
+  `breakoverCurrent` and `breakbackVoltage` are refused: the printed figures are the diac's.
 - **Headline ratings per member**: `scr` needs `repetitivePeakOffStateVoltage` plus
   `rmsOnStateCurrent` or `averageOnStateCurrent`; `triac` needs `repetitivePeakOffStateVoltage` +
   `rmsOnStateCurrent`; `sidac` / `diac` need `breakoverVoltage`; `surgeProtector` needs
@@ -1113,7 +1118,9 @@ press-pack discs (Infineon TT/TD/DD, Vishay VS-..RIA) are not this file.
 Pinout: a triac's main terminals use the PEAS pin functions `mainTerminal1` / `mainTerminal2`
 (MT1/MT2, also the two symmetrical terminals of a bidirectional protector); an SCR uses `anode` /
 `cathode` / `gate`. See `examples/08_thyristor_scr_bt151_500r.json`,
-`examples/09_thyristor_triac_bta16_600b.json` and `examples/10_thyristor_protector_tisp4350h3bj.json`.
+`examples/09_thyristor_triac_bta16_600b.json`, `examples/10_thyristor_protector_tisp4350h3bj.json` and
+the quadracs `examples/32_thyristor_quadrac_q4006lttp.json` and
+`examples/33_thyristor_quadrac_alternistor_q6015lthtp.json`.
 
 ### thyristorElectrical
 
@@ -1161,6 +1168,7 @@ the same quantities as Bourns V(BO) / I(BO) and map to `breakoverVoltage` / `bre
 | `impulseBreakoverCurrentRampRate` | number | No | di/dt of the impulse at which impulseBreakoverVoltage is stated, in A/s. (exclusiveMinimum 0) |
 | `breakoverCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | No | I_(BO) (Littelfuse I_S), in A. |
 | `breakbackVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Delta V of a diac/sidac: the drop from V_(BO) to the on-state voltage at the stated current, in V. |
+| `integratedTriggerDiac` | [integratedTriggerDiac](#thyristorintegratedtriggerdiac) | No | The trigger diac built into the gate lead of a quadrac. Present = the part has no directly reachable gate and turns on when the voltage on its trigger terminal passes the diac's breakover voltage, so it cannot replace a triac that is driven by a gate current. Absent = no built-in diac stated. Triac only. |
 | `peakPulseCurrents` | array of [peakPulseCurrent](#thyristorpeakpulsecurrent) | No | Impulse current ratings of a surge protector, one per waveform (see thyristorPeakPulseCurrent). (minItems 1) |
 | `offStateCapacitance` | array of [offStateCapacitance](#thyristoroffstatecapacitance) | No | C_off at each printed bias (see thyristorOffStateCapacitance). (minItems 1) |
 | `powerDissipation` | number | No | P_D / P_tot maximum, in W, where the datasheet prints one. (exclusiveMinimum 0) |
@@ -1220,6 +1228,20 @@ three orders of magnitude, so each is its own entry).
 | `capacitance` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | C_off, in F. |
 | `biasVoltage` | number | No | DC bias across the device during the measurement, in V, signed as printed. |
 | `frequency` | number | No | Measurement frequency, in Hz. (exclusiveMinimum 0) |
+
+### thyristorIntegratedTriggerDiac
+
+`thyristor.json#/$defs/integratedTriggerDiac` — the trigger diac inside a quadrac, between the trigger
+terminal and the gate of the triac. Closed object; same field names and types as a standalone diac,
+plus `breakoverVoltageSymmetry`.
+A consumer that needs a triac driven by a gate current must skip records that carry this block.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `breakoverVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | V_BO of the diac: the voltage on the trigger terminal at which the part is triggered, in V (Littelfuse QxxxxLTx prints VBOMIN 33 V and VBOMAX 43 V). |
+| `breakoverVoltageSymmetry` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Delta V_BO of the diac: the difference between the magnitudes of its breakover voltage in the two directions, in V (magnitude). |
+| `breakoverCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | No | I_BO of the diac, in A. |
+| `breakbackVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Delta V of the diac: the drop from V_BO to its on-state voltage at the stated current, in V. |
 
 ### thyristorDie
 
@@ -2090,7 +2112,7 @@ Optional per-device subtype. Each device file narrows the shared `part.subType` 
 | `"npn"` | bjt | NPN bipolar transistor |
 | `"pnp"` | bjt | PNP bipolar transistor |
 | `"scr"` | thyristor | Silicon controlled rectifier (unidirectional, gate-triggered) |
-| `"triac"` | thyristor | Bidirectional gate-triggered thyristor (MT1/MT2; 3Q and 4Q) |
+| `"triac"` | thyristor | Bidirectional gate-triggered thyristor (MT1/MT2; 3Q and 4Q); a quadrac is a triac with `electrical.integratedTriggerDiac` |
 | `"sidac"` | thyristor | Bidirectional voltage-triggered switch without a gate |
 | `"diac"` | thyristor | Low-current bidirectional trigger diode |
 | `"surgeProtector"` | thyristor | Thyristor surge protective device (TISP, SIDACtor, SMCP, Trisil) |

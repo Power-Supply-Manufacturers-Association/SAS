@@ -242,6 +242,35 @@
                     }
                 },
                 {
+                    "$comment": "A built-in trigger diac belongs to a triac (the part is then a quadrac), and the part must say so in subType.",
+                    "if": {
+                        "required": [
+                            "electrical"
+                        ],
+                        "properties": {
+                            "electrical": {
+                                "required": [
+                                    "integratedTriggerDiac"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "subType"
+                                ],
+                                "properties": {
+                                    "subType": {
+                                        "const": "triac"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
                     "$comment": "Headline ratings per member. An SCR states blocking voltage and an on-state current rating; a triac its blocking voltage and RMS current; a sidac / diac its breakover voltage; a surge protector its stand-off, its breakover and at least one impulse rating.",
                     "allOf": [
                         {
@@ -380,7 +409,7 @@
         },
         "subType": {
             "title": "thyristorSubType",
-            "description": "Thyristor family member. 'scr' = silicon controlled rectifier (unidirectional, gate-triggered; sensitive-gate SCRs included). 'triac' = bidirectional gate-triggered thyristor (main terminals MT1/MT2; 3Q 'snubberless/alternistor' and 4Q parts alike). 'sidac' = bidirectional voltage-triggered switch without a gate (breakover device for ignitors / pulse generators). 'diac' = low-current bidirectional trigger diode for triac gate circuits. 'surgeProtector' = thyristor surge protective device (TSPD: Bourns TISP, Littelfuse SIDACtor, Eaton SMCP, ST Trisil; uni- or bidirectional, gated or not) rated by impulse currents. A part sold as a protector is a surgeProtector even when its silicon is a sidac. Requirement-side enums $ref this anchor.",
+            "description": "Thyristor family member. 'scr' = silicon controlled rectifier (unidirectional, gate-triggered; sensitive-gate SCRs included). 'triac' = bidirectional gate-triggered thyristor (main terminals MT1/MT2; 3Q 'snubberless/alternistor' and 4Q parts alike). A quadrac (a triac with a trigger diac built into its gate lead) is a 'triac' that carries electrical.integratedTriggerDiac. 'sidac' = bidirectional voltage-triggered switch without a gate (breakover device for ignitors / pulse generators). 'diac' = low-current bidirectional trigger diode for triac gate circuits. 'surgeProtector' = thyristor surge protective device (TSPD: Bourns TISP, Littelfuse SIDACtor, Eaton SMCP, ST Trisil; uni- or bidirectional, gated or not) rated by impulse currents. A part sold as a protector is a surgeProtector even when its silicon is a sidac. Requirement-side enums $ref this anchor.",
             "type": "string",
             "enum": [
                 "scr",
@@ -589,6 +618,10 @@
                     "description": "Delta V of a diac/sidac: the drop from V_(BO) to the on-state voltage at the stated current, in V.",
                     "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
                 },
+                "integratedTriggerDiac": {
+                    "description": "The trigger diac built into the gate lead of a quadrac (see thyristorIntegratedTriggerDiac). Present = the part has no directly reachable gate and turns on when the voltage on its trigger terminal passes the diac's breakover voltage, so it cannot replace a triac that is driven by a gate current. Absent = no built-in diac stated. Triac only.",
+                    "$ref": "#/$defs/integratedTriggerDiac"
+                },
                 "peakPulseCurrents": {
                     "description": "Impulse current ratings of a surge protector, one per waveform (see thyristorPeakPulseCurrent).",
                     "type": "array",
@@ -637,7 +670,58 @@
                     "isolationVoltage"
                 ]
             },
+            "dependentSchemas": {
+                "integratedTriggerDiac": {
+                    "$comment": "The V_BO, I_BO and breakback voltage a quadrac sheet prints are the diac's (33 V to 43 V on a 400 V part), never the main terminals'. They are written inside the block.",
+                    "not": {
+                        "anyOf": [
+                            {
+                                "required": [
+                                    "breakoverVoltage"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "breakoverCurrent"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "breakbackVoltage"
+                                ]
+                            }
+                        ]
+                    }
+                }
+            },
             "minProperties": 1
+        },
+        "integratedTriggerDiac": {
+            "title": "thyristorIntegratedTriggerDiac",
+            "description": "The trigger diac inside a quadrac, between the trigger terminal and the gate of the triac. Same field names and types as a standalone diac (thyristorElectrical), plus breakoverVoltageSymmetry. Voltages and currents are magnitudes.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "breakoverVoltage"
+            ],
+            "properties": {
+                "breakoverVoltage": {
+                    "description": "V_BO of the diac: the voltage on the trigger terminal at which the part is triggered, in V (Littelfuse QxxxxLTx prints VBOMIN 33 V and VBOMAX 43 V).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "breakoverVoltageSymmetry": {
+                    "description": "Delta V_BO of the diac: the difference between the magnitudes of its breakover voltage in the two directions, in V (magnitude).",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "breakoverCurrent": {
+                    "description": "I_BO of the diac, in A.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                },
+                "breakbackVoltage": {
+                    "description": "Delta V of the diac: the drop from V_BO to its on-state voltage at the stated current, in V.",
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance"
+                }
+            }
         },
         "quadrantRating": {
             "title": "triacQuadrantRating",

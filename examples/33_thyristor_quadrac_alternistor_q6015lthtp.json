@@ -1,0 +1,66 @@
+{
+  "thyristor": {
+    "manufacturerInfo": {
+      "name": "Littelfuse",
+      "reference": "Q6015LTHTP",
+      "status": "production",
+      "description": "Qdrc Alt 600V 15A 33/43V TO220 Iso",
+      "datasheetUrl": "https://www.littelfuse.com/products/power-semiconductors-control-ics/thyristors-scr-triac/quadrac/qxxxxltx/q6015lthtp",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "Q6015LTHTP",
+          "series": "QxxxxLTx",
+          "technology": "Si",
+          "subType": "triac",
+          "case": "TO-220"
+        },
+        "electrical": {
+          "conductionDirection": "bidirectional",
+          "repetitivePeakOffStateVoltage": 600,
+          "rmsOnStateCurrent": 15,
+          "criticalRateOfRiseOnStateCurrent": 100000000,
+          "isolationVoltage": 2500,
+          "integratedTriggerDiac": {
+            "breakoverVoltage": {
+              "minimum": 33,
+              "maximum": 43
+            }
+          }
+        },
+        "provenance": [
+          {
+            "source": "manufacturerParametric",
+            "sourceName": "Littelfuse product page",
+            "sourceUrl": "https://www.littelfuse.com/products/power-semiconductors-control-ics/thyristors-scr-triac/quadrac/qxxxxltx/q6015lthtp",
+            "retrievedDate": "2026-12-29",
+            "fields": [
+              "part.partNumber",
+              "part.series",
+              "part.subType",
+              "part.case",
+              "electrical.conductionDirection",
+              "electrical.repetitivePeakOffStateVoltage",
+              "electrical.rmsOnStateCurrent",
+              "electrical.criticalRateOfRiseOnStateCurrent",
+              "electrical.isolationVoltage",
+              "electrical.integratedTriggerDiac",
+              "manufacturerInfo.status"
+            ],
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-30"
+          },
+          {
+            "source": "convention",
+            "sourceName": "Littelfuse product page",
+            "sourceUrl": "https://www.littelfuse.com/products/power-semiconductors-control-ics/thyristors-scr-triac/quadrac/qxxxxltx/q6015lthtp",
+            "retrievedDate": "2026-12-29",
+            "fields": [
+              "part.technology"
+            ],
+            "derivation": "Si by convention for a Littelfuse thyristor whose product page prints no semiconductor material"
+          }
+        ]
+      }
+    }
+  }
+}

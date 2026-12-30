@@ -1112,6 +1112,8 @@ NEW_KIND_EXAMPLES = {
     "11_optocoupler_vo617a_3.json": "optocoupler",
     "12_jfet_jfe150.json": "jfet",
     "21_rftransistor_mrf101an.json": "rfTransistor",
+    "32_thyristor_quadrac_q4006lttp.json": "thyristor",
+    "33_thyristor_quadrac_alternistor_q6015lthtp.json": "thyristor",
 }
 
 
@@ -1238,6 +1240,84 @@ def test_dual_protector_described_per_die(sas_validator):
 
 def test_thyristor_dies_beside_package_electrical_rejected(sas_validator):
     assert_invalid_deep(sas_validator, _dual_protector(), contains="should not be valid under")
+
+
+# Quadrac: a triac with a trigger diac built into its gate lead (electrical.integratedTriggerDiac)
+
+QUADRAC = "32_thyristor_quadrac_q4006lttp.json"
+
+
+def _diac(doc):
+    return _di(doc)["electrical"]["integratedTriggerDiac"]
+
+
+@pytest.mark.parametrize("name", [n for n in NEW_KIND_EXAMPLES if "_quadrac_" in n])
+def test_quadrac_example_is_told_apart_from_a_plain_triac(name):
+    di = _di(_ex(name))
+    assert di["part"]["subType"] == "triac"
+    assert di["electrical"]["integratedTriggerDiac"]["breakoverVoltage"] == {"minimum": 33, "maximum": 43}
+    assert "integratedTriggerDiac" not in _di(_ex("09_thyristor_triac_bta16_600b.json"))["electrical"]
+
+
+@pytest.mark.parametrize("member", ["scr", "sidac", "diac", "surgeProtector"])
+def test_trigger_diac_is_triac_only(sas_validator, member):
+    doc = _ex(QUADRAC)
+    _di(doc)["part"]["subType"] = member
+    assert_invalid(sas_validator, doc, contains="'triac' was expected")
+
+
+def test_trigger_diac_requires_the_part_to_say_triac(sas_validator):
+    doc = _ex(QUADRAC)
+    _di(doc)["part"].pop("subType")
+    assert_invalid(sas_validator, doc, contains="'subType' is a required property")
+    _di(doc)["electrical"].pop("integratedTriggerDiac")
+    assert_valid(sas_validator, doc)          # without the block subType stays optional
+
+
+def test_trigger_diac_requires_its_breakover_voltage(sas_validator):
+    doc = _ex(QUADRAC)
+    _diac(doc).pop("breakoverVoltage")
+    _diac(doc)["breakoverVoltageSymmetry"] = {"maximum": 3}
+    assert_invalid(sas_validator, doc, contains="'breakoverVoltage' is a required property")
+
+
+@pytest.mark.parametrize("field, value", [("breakoverVoltageSymmetry", {"maximum": 3}),
+                                          ("breakoverCurrent", {"maximum": 25e-6}),
+                                          ("breakbackVoltage", {"minimum": 5})])
+def test_trigger_diac_optional_figures(sas_validator, field, value):
+    """Synthetic STRUCTURE fixture: the bounds are not printed on the product page."""
+    doc = _ex(QUADRAC)
+    _diac(doc)[field] = value
+    assert_valid(sas_validator, doc)
+    _diac(doc)[field] = 5                     # a bare number is not a dimensionWithTolerance
+    assert_invalid(sas_validator, doc, contains="is not of type 'object'")
+
+
+def test_trigger_diac_breakover_voltage_is_a_dimension(sas_validator):
+    doc = _ex(QUADRAC)
+    _diac(doc)["breakoverVoltage"] = 38
+    assert_invalid(sas_validator, doc, contains="is not of type 'object'")
+
+
+def test_trigger_diac_must_be_an_object(sas_validator):
+    doc = _ex(QUADRAC)
+    _di(doc)["electrical"]["integratedTriggerDiac"] = True
+    assert_invalid(sas_validator, doc, contains="is not of type 'object'")
+
+
+def test_trigger_diac_closed(sas_validator):
+    doc = _ex(QUADRAC)
+    _diac(doc)["gateTriggerCurrent"] = {"maximum": 0.05}
+    assert_invalid(sas_validator, doc, contains="Additional properties are not allowed")
+
+
+@pytest.mark.parametrize("field", ["breakoverVoltage", "breakoverCurrent", "breakbackVoltage"])
+def test_diac_figures_refused_on_the_main_terminals_of_a_quadrac(sas_validator, field):
+    doc = _ex(QUADRAC)
+    _di(doc)["electrical"][field] = {"maximum": 43}
+    assert_invalid(sas_validator, doc, contains="should not be valid under")
+    _di(doc)["electrical"].pop("integratedTriggerDiac")
+    assert_valid(sas_validator, doc)          # the rule acts only beside the block
 
 
 def test_jfet_requires_a_drain_voltage_rating(sas_validator):
