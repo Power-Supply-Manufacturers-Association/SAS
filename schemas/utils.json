@@ -324,7 +324,7 @@
         },
         "currentRatingPoint": {
             "title": "currentRatingPoint",
-            "description": "One continuous current rating at a stated temperature: I_C of an IGBT, I_D of a MOSFET. The temperature is the case temperature T_C unless reference is 'heatsink', in which case it is the heatsink temperature T_H (Infineon XHP modules print 'I_D 1000 A at T_H = 45 C'), or 'junction', in which case it is the junction temperature T_J (TI LMG3410R070 prints 'continuous drain current 40 A at T_J = 25 C, 30 A at T_J = 100 C'). A heatsink- or junction-referred rating is not a case rating and is never read as one.",
+            "description": "One continuous current rating with the temperature the datasheet prints for it: I_C of an IGBT, I_D or I_S of a MOSFET. The temperature is the case temperature T_C unless reference is 'heatsink', in which case it is the heatsink temperature T_H (Infineon XHP modules print 'I_D 1000 A at T_H = 45 C'), or 'junction', in which case it is the junction temperature T_J (TI LMG3410R070 prints 'continuous drain current 40 A at T_J = 25 C, 30 A at T_J = 100 C'). A heatsink- or junction-referred rating is not a case rating and is never read as one. temperature is optional: a point without it is a figure the datasheet prints with no temperature (onsemi FDB8870, note 1 of its T_C = 25 C rows: 'Package current limitation is 80A'; AOS AOT1404L, note G: 'The maximum current limited by package is 120A'). Such a point is not a rating at 25 C or at any other temperature: a temperature is never invented for it, it takes no reference, and the rating at T_C = 25 C is never read from it. limitedBy states which kind of limit the datasheet prints for the figure (silicon or package) where it prints one; a datasheet that prints both figures at one temperature is two points, alike in temperature and different in limitedBy.",
             "type": "object",
             "properties": {
                 "value": {
@@ -332,27 +332,38 @@
                     "type": "number"
                 },
                 "temperature": {
-                    "description": "Temperature of this rating, in Celsius: the case temperature T_C, the heatsink temperature T_H when reference is 'heatsink', or the junction temperature T_J when reference is 'junction'",
+                    "description": "Temperature of this rating, in Celsius, as the datasheet prints it for this figure: the case temperature T_C, the heatsink temperature T_H when reference is 'heatsink', or the junction temperature T_J when reference is 'junction'. A row that prints no temperature of its own in a table headed 'T_C = 25 C unless otherwise noted' has the heading's temperature (onsemi FDD8770: 'Continuous (Package Limited) 35' under that heading is value 35, temperature 25). Absent = the datasheet prints no temperature for this figure (a footnote that states a limit without one: 'Package current limitation is 80A'). Absent never means 25 C.",
                     "type": "number"
                 },
                 "reference": {
-                    "description": "What the temperature is measured at: 'case' (T_C), 'heatsink' (T_H) or 'junction' (T_J). Absent means 'case'.",
+                    "description": "What the temperature is measured at: 'case' (T_C), 'heatsink' (T_H) or 'junction' (T_J). Absent means 'case' on a point that has a temperature. Present only beside temperature: a point without temperature states no thermal condition and takes no reference.",
                     "enum": [
                         "case",
                         "heatsink",
                         "junction"
                     ]
+                },
+                "limitedBy": {
+                    "description": "Which limit the datasheet states for this figure. 'silicon': the figure the die allows at this temperature, calculated from the maximum junction temperature, the thermal resistance and R_DS(on) or V_CE(sat) - printed as 'Silicon Limited' (onsemi, Infineon / IR HEXFET, TI), 'silicon limit' (Vishay), 'Die Limited' (onsemi FDD8770), 'chip limited' / 'Chip limitation' (Infineon OptiMOS-T), 'limited by Tvjmax' (Infineon IGBT), 'Calculated continuous current based on maximum allowable junction temperature' (onsemi, IR footnote), 'die current = 51 A' (Vishay IRFZ40). 'package': the figure the package allows (bond wires, clip, leads) - printed as 'Package Limited' (onsemi, IR, TI, Vishay, AOS), 'package limit' (Vishay), 'Wire Bond Limited' (IR StrongIRFET), 'limited by bondwire' (Infineon, onsemi), 'limited by bond-wires' (AOS), 'Continuous current is limited by package' (Nexperia). A bond-wire limit is a package limit: 'Wire Bond Limited' and 'limited by bondwire' are written 'package', and there is no separate value for them. Absent = the datasheet states no kind for the figure; the kind is never inferred from the values (onsemi FDB088N08 prints a package figure of 120 A above its silicon figure of 85 A). The lower magnitude of the figures printed at one temperature is the current the part may carry continuously there.",
+                    "enum": [
+                        "silicon",
+                        "package"
+                    ]
                 }
             },
             "required": [
-                "value",
-                "temperature"
+                "value"
             ],
+            "dependentRequired": {
+                "reference": [
+                    "temperature"
+                ]
+            },
             "additionalProperties": false
         },
         "continuousCurrentRating": {
             "title": "continuousCurrentRating",
-            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states the temperature of each rating, one point per temperature. Point values keep the printed sign exactly as the plain number does (negative for a P-channel MOSFET). A point is case-referred (T_C) unless its reference is 'heatsink' (rated at heatsink temperature T_H) or 'junction' (rated at junction temperature T_J).",
+            "description": "Continuous current rating, in Amperes. A plain number means the rating at a case temperature of 25 C; a list of points states each rating with the temperature the datasheet prints for it, one point per temperature - or, where the datasheet prints a silicon-limited and a package-limited figure at one temperature, one point per temperature and kind of limit (limitedBy). Point values keep the printed sign exactly as the plain number does (negative for a P-channel MOSFET). A point is case-referred (T_C) unless its reference is 'heatsink' (rated at heatsink temperature T_H) or 'junction' (rated at junction temperature T_J). A plain number carries no kind of limit: a rating whose datasheet labels it silicon-limited or package-limited, or prints both figures, is always written as a list with limitedBy on each labelled point, never as a plain number. A point without temperature is a figure the datasheet prints with no temperature (a package limit stated in a footnote). It is not the plain number written another way: the plain number says 'the rating at T_C = 25 C', the point without temperature says 'the datasheet prints this figure and no temperature for it'; a rating the datasheet prints at T_C = 25 C is never written without its temperature, and a reader never takes the 25 C rating from a point without temperature. At a case temperature of 25 C a list holds at most one point of each kind (one without limitedBy, one 'silicon', one 'package'), and among its points without temperature it holds at most one of each kind too, so neither the 25 C rating of a kind nor the temperature-less figure of a kind is ever ambiguous.",
             "oneOf": [
                 {
                     "type": "number"
@@ -363,7 +374,144 @@
                         "$ref": "#/$defs/currentRatingPoint"
                     },
                     "minItems": 1,
-                    "uniqueItems": true
+                    "uniqueItems": true,
+                    "$comment": "At most one case-referred point at 25 C per kind of limit, and at most one point without temperature per kind of limit. JSON Schema cannot state 'unique by temperature, reference and limitedBy' for every temperature, so the rule is written for 25 C (the temperature of the plain-number form and of the rating consumers read first) and for the points without temperature; the same rule at other temperatures is a gate check. A point is case-referred when it has a temperature and its reference is absent or 'case'. The 25 C clauses require temperature, so a point without temperature never counts as a 25 C point.",
+                    "allOf": [
+                        {
+                            "$comment": "one 25 C case point without limitedBy at most",
+                            "contains": {
+                                "type": "object",
+                                "properties": {
+                                    "temperature": {
+                                        "const": 25
+                                    },
+                                    "reference": {
+                                        "const": "case"
+                                    }
+                                },
+                                "required": [
+                                    "temperature"
+                                ],
+                                "not": {
+                                    "required": [
+                                        "limitedBy"
+                                    ]
+                                }
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        },
+                        {
+                            "$comment": "one silicon-limited 25 C case point at most",
+                            "contains": {
+                                "type": "object",
+                                "properties": {
+                                    "temperature": {
+                                        "const": 25
+                                    },
+                                    "reference": {
+                                        "const": "case"
+                                    },
+                                    "limitedBy": {
+                                        "const": "silicon"
+                                    }
+                                },
+                                "required": [
+                                    "temperature",
+                                    "limitedBy"
+                                ]
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        },
+                        {
+                            "$comment": "one package-limited 25 C case point at most",
+                            "contains": {
+                                "type": "object",
+                                "properties": {
+                                    "temperature": {
+                                        "const": 25
+                                    },
+                                    "reference": {
+                                        "const": "case"
+                                    },
+                                    "limitedBy": {
+                                        "const": "package"
+                                    }
+                                },
+                                "required": [
+                                    "temperature",
+                                    "limitedBy"
+                                ]
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        },
+                        {
+                            "$comment": "one point without temperature and without limitedBy at most",
+                            "contains": {
+                                "type": "object",
+                                "not": {
+                                    "anyOf": [
+                                        {
+                                            "required": [
+                                                "temperature"
+                                            ]
+                                        },
+                                        {
+                                            "required": [
+                                                "limitedBy"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        },
+                        {
+                            "$comment": "one silicon-limited point without temperature at most",
+                            "contains": {
+                                "type": "object",
+                                "properties": {
+                                    "limitedBy": {
+                                        "const": "silicon"
+                                    }
+                                },
+                                "required": [
+                                    "limitedBy"
+                                ],
+                                "not": {
+                                    "required": [
+                                        "temperature"
+                                    ]
+                                }
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        },
+                        {
+                            "$comment": "one package-limited point without temperature at most",
+                            "contains": {
+                                "type": "object",
+                                "properties": {
+                                    "limitedBy": {
+                                        "const": "package"
+                                    }
+                                },
+                                "required": [
+                                    "limitedBy"
+                                ],
+                                "not": {
+                                    "required": [
+                                        "temperature"
+                                    ]
+                                }
+                            },
+                            "minContains": 0,
+                            "maxContains": 1
+                        }
+                    ]
                 }
             ]
         },

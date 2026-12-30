@@ -468,7 +468,8 @@ print the continuous current at a **heatsink** temperature: "I_D 1000 A at T_H =
 `reference: "heatsink"`: `[{"value": 1000, "temperature": 45, "reference": "heatsink"}]`. The point is rated at
 heatsink temperature T_H; it is **not** a case rating, is never written as a plain number, and a consumer never reads it
 as the T_C = 25 °C rating. A point without `reference` is case-referred, the meaning of every point written before the
-field existed. The same holds for the IGBT's `continuousCollectorCurrent`. See
+field existed (a point without `temperature` takes no `reference` and is not a case rating: see *Figures printed with
+no temperature* below). The same holds for the IGBT's `continuousCollectorCurrent`. See
 `examples/27_module_heatsink_rating_ff1300uxtr23t2m1p.json`.
 
 **Junction-referred ratings.** Some parts print the continuous current at a **junction** temperature: TI
@@ -478,11 +479,78 @@ LMG3410R070 "continuous drain current 40 A at T_J = 25 °C, 30 A at T_J = 100 °
 never written as a plain number or as `continuousDrainCurrentAt100C`, and a consumer never reads it as the T_C = 25 °C
 rating. See `examples/28_mosfet_junction_rating_lmg3410r070.json`.
 
+**Silicon-limited and package-limited ratings.** Many power MOSFET sheets print two continuous ratings at the same
+case temperature: the figure the die allows (calculated from T_J(max), R_th(j-c) and R_DS(on)) and the figure the
+package allows (bond wires, clip, leads). onsemi FDB016N04AL7 prints "306 A (T_C = 25 °C, Silicon Limited)",
+"216 A (T_C = 100 °C, Silicon Limited)" and "160 A (T_C = 25 °C, Package Limited)". Each printed figure is one list
+point, and the point says which kind it is in `limitedBy`:
+`[{"value": 306, "temperature": 25, "limitedBy": "silicon"}, {"value": 216, "temperature": 100, "limitedBy":
+"silicon"}, {"value": 160, "temperature": 25, "limitedBy": "package"}]`.
+
+| `limitedBy` | Printed as |
+|-------------|------------|
+| `silicon` | "Silicon Limited" (onsemi, Infineon / IR, TI), "silicon limit" (Vishay), "Die Limited" (onsemi FDD8770), "chip limited" / "Chip limitation" (Infineon OptiMOS-T), "limited by Tvjmax" (Infineon IGBT), "Calculated continuous current based on maximum allowable junction temperature" (onsemi, IR footnote), "die current = 51 A" (Vishay IRFZ40) |
+| `package` | "Package Limited" (onsemi, IR, TI, Vishay, AOS), "package limit" (Vishay), "Wire Bond Limited" (IR StrongIRFET), "limited by bondwire" (Infineon, onsemi), "limited by bond-wires" (AOS), "Continuous current is limited by package" (Nexperia) |
+
+Rules:
+
+- `limitedBy` is written only where the datasheet prints the kind for that figure. Absent means the sheet states no
+  kind; the kind is **never** inferred from the values (onsemi FDB088N08 prints a package figure of 120 A *above* its
+  silicon figure of 85 A).
+- A sheet that prints both figures, or labels its one figure as either, is **always** the list form. It is never
+  reduced to a plain number, and `continuousDrainCurrentAt100C` is left out (the 100 °C figure is a point). A plain
+  number states no kind of limit.
+- A sheet that labels a single figure is a single labelled point: Vishay SiB5215DK "-9 A at T_C = 25 °C" and "-9 A at
+  T_C = 70 °C", both under the note "Package limited", is
+  `[{"value": -9, "temperature": 25, "limitedBy": "package"}, {"value": -9, "temperature": 70, "limitedBy": "package"}]`.
+- A bond-wire limit is a package limit: "Wire Bond Limited" and "limited by bondwire" are written `package`. There is
+  no separate value for them.
+- At a case temperature of 25 °C a list holds **at most one point of each kind**: one without `limitedBy`, one
+  `silicon`, one `package` (schema rule). Two unlabelled figures at T_C = 25 °C are refused. The same holds among the
+  points **without temperature** (next section): at most one without `limitedBy`, one `silicon`, one `package`.
+  JSON Schema cannot state the same uniqueness for every temperature, so away from 25 °C it is a gate check.
+- The current the part may carry continuously at a temperature is the **lower magnitude** of the figures printed
+  there. A consumer that needs one number at T_C = 25 °C takes the lower of the case points at 25 °C; it never takes
+  the first point of the list, and never a point without temperature.
+
+**Figures printed with no temperature.** `temperature` is optional on a point. Present, it is the temperature the
+sheet prints for that figure; a row that prints none of its own in a table headed "T_C = 25 °C unless otherwise
+noted" has the heading's temperature (onsemi FDD8770: "Continuous (Package Limited) 35" under that heading is
+`{"value": 35, "temperature": 25, "limitedBy": "package"}`). Absent, it says **the sheet prints no temperature for
+this figure**, which is how package limits are often given, in a footnote:
+
+- AOS AOT1404L prints I_D "220 A at T_C = 25 °C", "157 A at T_C = 100 °C" and note G "The maximum current limited by
+  package is 120A.":
+  `[{"value": 220, "temperature": 25}, {"value": 157, "temperature": 100}, {"value": 120, "limitedBy": "package"}]`
+  (`examples/35_mosfet_package_limit_without_temperature_aot1404l.json`).
+- onsemi FDB8870 prints "Continuous (T_C = 25 °C, V_GS = 10 V) (Note 1) 160 A" and "Notes: 1: Package current
+  limitation is 80A.": `[{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}]`.
+
+Rules for a point without temperature:
+
+- Absent **never** means 25 °C, and a temperature is never invented for the figure. A footnote that states a limit
+  without a temperature is temperature-less even when the row that cites it has one.
+- It is not the plain number written another way. The plain number says "the rating at T_C = 25 °C"; the point without
+  temperature says "the sheet prints this figure and no temperature for it". A rating the sheet prints at T_C = 25 °C
+  is never written without its temperature.
+- It takes no `reference`: `reference` says where the temperature is measured and is refused without one (schema rule).
+- A consumer never reads the T_C = 25 °C rating from it. A list that holds only points without temperature states no
+  25 °C rating at all, as a list that holds only heatsink points does.
+- `value` stays required, and the point stays a closed object.
+
+The same type and the same rules hold for `bodyDiodeContinuousCurrent` (Vishay SiE822DF: I_S "50 A at T_C = 25 °C",
+note "Package limited is 50 A") and for the IGBT's `continuousCollectorCurrent` (Infineon AIGB50N65H5: "DC collector
+current, limited by Tvjmax: T_c = 25 °C value limited by bondwire 80.0 A; T_c = 100 °C 56.0 A" is
+`[{"value": 80, "temperature": 25, "limitedBy": "package"}, {"value": 56, "temperature": 100, "limitedBy": "silicon"}]`).
+`pulsedDrainCurrent` and the ambient ratings carry no `limitedBy`, and an ambient point keeps its required
+`ambientTemperature`. See `examples/34_mosfet_silicon_and_package_limit_fdb016n04al7.json` and
+`examples/35_mosfet_package_limit_without_temperature_aot1404l.json`.
+
 | Field | Type | Required | Unit | Description |
 |-------|------|----------|------|-------------|
 | `drainSourceVoltage` | number | **Yes** | V | V_DS max -- maximum drain-source voltage |
 | `gateSourceVoltageMax` | number | No | V | V_GS max -- maximum gate-source voltage. Not for an `integratedDriver` part (no gate pin) |
-| `continuousDrainCurrent` | number or array of `{value, temperature, reference?}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). Plain and point values are signed as printed (negative for P-channel). A T_A figure goes in `ambientRatings` |
+| `continuousDrainCurrent` | number or array of `{value, temperature?, reference?, limitedBy?}` | **Yes, unless an ambient point carries I_D or the part is `integratedDriver`** | A | I_D. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). A point whose figure the sheet labels silicon-limited or package-limited carries `limitedBy` (`silicon` / `package`), and a sheet printing both is two points at one temperature (see *Silicon-limited and package-limited ratings* above). A figure the sheet prints with no temperature is a point without `temperature` (see *Figures printed with no temperature* above): never 25 °C, never a plain number. Plain and point values are signed as printed (negative for P-channel). A T_A figure goes in `ambientRatings` |
 | `continuousDrainCurrentAt100C` | number | No | A | I_D at T_c=100C, beside a plain-number `continuousDrainCurrent`; in the list form the 100 °C rating is a point of the list |
 | `pulsedDrainCurrent` | number | No | A | I_DM -- pulsed drain current |
 | `powerDissipation` | number | No | W | P_D max at T_c=25C. Case-referred only — a T_A figure goes in `ambientRatings` |
@@ -513,7 +581,7 @@ rating. See `examples/28_mosfet_junction_rating_lmg3410r070.json`.
 | `fallTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_f -- fall time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times"). TI LMG3422R030 (SNOSDA7G p9) prints t_f 21 ns in the MAX column only: `{"maximum": 2.1e-8}` |
 | `bodyDiodeForwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V | V_SD -- body diode forward voltage: typical in `nominal`, the printed `minimum`/`maximum`; a sheet printing only a maximum is `{"maximum": x}`. A bare number is refused since ruling 231 (2026-12-26). Sign: V_SD = V_S - V_D, positive for n-channel, negative for p-channel; object bounds keep numeric order (see below) |
 | `bodyDiodeForwardVoltageTestConditions` | [mosfetBodyDiodeForwardVoltageTestConditions](#mosfetbodydiodeforwardvoltagetestconditions) | No | — | Test conditions of `bodyDiodeForwardVoltage`. Requires `bodyDiodeForwardVoltage` |
-| `bodyDiodeContinuousCurrent` | number or array of `{value, temperature, reference?}` | No | A | I_S -- body diode continuous current. Same type as `continuousDrainCurrent`: a plain number is the rating at T_c=25C; a list states the temperature of each rating, case (absent), `heatsink` (T_H, Infineon XHP "I_S 870 A at T_H = 45 °C") or `junction` (T_J). A heatsink or junction point is never a case rating. Plain and point values are signed as printed (negative for P-channel). The `ambientRatings` point keeps its own number-only `bodyDiodeContinuousCurrent` (a T_A row) |
+| `bodyDiodeContinuousCurrent` | number or array of `{value, temperature?, reference?, limitedBy?}` | No | A | I_S -- body diode continuous current. Same type as `continuousDrainCurrent`: a plain number is the rating at T_c=25C; a list states the temperature of each rating, case (absent), `heatsink` (T_H, Infineon XHP "I_S 870 A at T_H = 45 °C") or `junction` (T_J). A heatsink or junction point is never a case rating. A point may carry `limitedBy` (`silicon` / `package`) and may omit `temperature` (a figure printed with none) as for `continuousDrainCurrent`. Plain and point values are signed as printed (negative for P-channel). The `ambientRatings` point keeps its own number-only `bodyDiodeContinuousCurrent` (a T_A row) |
 | `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | s | t_rr -- body diode reverse recovery time; typical in `nominal`, printed min/max in `minimum`/`maximum`; a MAX-column-only value is `{"maximum": x}` (see "Switching and recovery times") |
 | `reverseRecoveryCharge` | number | No | C | Q_rr -- body diode reverse recovery charge |
 | `reverseRecoveryTestConditions` | [reverseRecoveryTestConditions](#reverserecoverytestconditions) | No | — | Test conditions of the body diode's `reverseRecoveryCharge` (and `reverseRecoveryTime` where printed on the same row). Present only beside at least one of them |
@@ -945,7 +1013,7 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 |-------|------|----------|------|-------------|
 | `collectorEmitterVoltage` | number | **Yes** | V | V_CE max -- maximum collector-emitter voltage |
 | `gateEmitterVoltageMax` | number | No | V | V_GE max -- maximum gate-emitter voltage |
-| `continuousCollectorCurrent` | number or array of `{value, temperature, reference?}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating, closed object, at least one point: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). Same type as the MOSFET's `continuousDrainCurrent` |
+| `continuousCollectorCurrent` | number or array of `{value, temperature?, reference?, limitedBy?}` | **Yes** | A | I_C. A plain number is the rating at T_c=25C; a list states the temperature (Celsius) of each rating, closed object, at least one point: the case temperature, the heatsink temperature T_H for a point with `reference: "heatsink"`, or the junction temperature T_J for a point with `reference: "junction"` (absent = `case`). A point whose figure the sheet labels carries `limitedBy`: `package` ("value limited by bondwire") or `silicon` ("limited by Tvjmax"). A figure the sheet prints with no temperature is a point without `temperature`: never 25 °C, never a plain number. Same type as the MOSFET's `continuousDrainCurrent` |
 | `collectorEmitterSaturation` | number | **Yes** | V | V_CE(sat) -- collector-emitter saturation voltage |
 | `collectorEmitterSaturationIc` | number | No | A | I_C at which V_CE(sat) is specified |
 | `collectorEmitterSaturationVge` | number | No | V | V_GE at which V_CE(sat) is specified |

@@ -438,9 +438,10 @@ def test_igbt_collector_current_accepts_temperature_points(sas_validator, module
     assert_valid(sas_validator, module_doc)
 
 
+# [{"value": 115}] (a point without temperature) left this list on 2026-12-30: the ruling "Optional on every point"
+# makes it valid; it is asserted valid in test_point_without_temperature_accepted_reversed_base_cases.
 @pytest.mark.parametrize("bad", [
     [],
-    [{"value": 115}],
     [{"temperature": 25}],
     [{"value": 115, "temperature": 25, "note": "x"}],
     [115],
@@ -2600,7 +2601,9 @@ def test_rf_power_kind_values(schemas, registry):
 
 GOOD_CURRENTS = [195, [{"value": 9, "temperature": 140}],
                  [{"value": 195, "temperature": 25}, {"value": 138, "temperature": 100}]]
-BAD_CURRENTS = [[], [{"value": 9}], [{"temperature": 140}], [9], "9", None, {"value": 9, "temperature": 140},
+# [{"value": 9}] (a point without temperature) left BAD_CURRENTS on 2026-12-30: the ruling "Optional on every point"
+# makes it valid; it is asserted valid in test_point_without_temperature_accepted_reversed_base_cases.
+BAD_CURRENTS = [[], [{"temperature": 140}], [9], "9", None, {"value": 9, "temperature": 140},
                 [{"value": 9, "temperature": 140, "note": "x"}],
                 [{"value": 9, "temperature": 140}, {"value": 9, "temperature": 140}]]
 
@@ -3233,3 +3236,259 @@ def test_technology_still_required_on_igbt(sas_validator):
 @pytest.mark.parametrize("device", ["bjt", "diode", "optocoupler"])
 def test_seed_needs_no_technology(sas_validator, device):
     assert_valid(sas_validator, {device: {}})
+
+
+# ---------------------------------------------------------------------------
+# currentRatingPoint.limitedBy: silicon | package (DRAFT 2026-12-30, Alf: "Draft a typed limit field"). Datasheets
+# print two continuous ratings at one case temperature: onsemi FDB016N04AL7 "306 A (T_C = 25 C, Silicon Limited)",
+# "216 A (T_C = 100 C, Silicon Limited)", "160 A (T_C = 25 C, Package Limited)". One point per temperature AND kind.
+# ---------------------------------------------------------------------------
+
+LIMITED_BY_EXAMPLE = "34_mosfet_silicon_and_package_limit_fdb016n04al7.json"
+
+
+def test_limited_by_example_validates(sas_validator):
+    doc = _ex(LIMITED_BY_EXAMPLE)
+    assert_valid(sas_validator, doc)
+    electrical = _di(doc)["electrical"]
+    assert electrical["continuousDrainCurrent"] == [
+        {"value": 306, "temperature": 25, "limitedBy": "silicon"},
+        {"value": 216, "temperature": 100, "limitedBy": "silicon"},
+        {"value": 160, "temperature": 25, "limitedBy": "package"}]
+    assert "continuousDrainCurrentAt100C" not in electrical
+
+
+# onsemi FDD8770 (35 A Package Limited, 210 A Die Limited); onsemi FDB088N08 (package figure ABOVE the silicon one);
+# onsemi FCB20N60_F085 (one figure, "limited by bondwire configuration"); Vishay SiB5215DK (P-channel, -9 A package
+# limited at T_C = 25 C and 70 C); an unlabelled figure beside a package figure at 25 C (a shape of the schema: no
+# sheet is named for it; onsemi FDB8870's "Package current limitation is 80A" has no temperature and is a case of
+# GOOD_NO_TEMPERATURE below); one point of each kind at 25 C (Infineon IAUCN08S5L160T prints "42 A DC current" and
+# "42 A Chip limitation"); the same kind at 25 C under another reference; the same kind twice away from 25 C.
+GOOD_LIMITED = [
+    [{"value": 35, "temperature": 25, "limitedBy": "package"}, {"value": 210, "temperature": 25, "limitedBy": "silicon"}],
+    [{"value": 85, "temperature": 25, "limitedBy": "silicon"}, {"value": 60, "temperature": 100, "limitedBy": "silicon"},
+     {"value": 120, "temperature": 25, "limitedBy": "package"}],
+    [{"value": 20, "temperature": 25, "limitedBy": "package"}],
+    [{"value": -9, "temperature": 25, "limitedBy": "package"}, {"value": -9, "temperature": 70, "limitedBy": "package"}],
+    [{"value": 160, "temperature": 25}, {"value": 80, "temperature": 25, "limitedBy": "package"}],
+    [{"value": 42, "temperature": 25}, {"value": 42, "temperature": 25, "limitedBy": "silicon"},
+     {"value": 30, "temperature": 25, "limitedBy": "package"}],
+    [{"value": 306, "temperature": 25, "reference": "case", "limitedBy": "silicon"},
+     {"value": 160, "temperature": 25, "reference": "case", "limitedBy": "package"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "silicon"},
+     {"value": 250, "temperature": 25, "reference": "heatsink", "limitedBy": "silicon"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "package"},
+     {"value": 40, "temperature": 25, "reference": "junction", "limitedBy": "package"}],
+    [{"value": 216, "temperature": 100, "limitedBy": "silicon"}, {"value": 200, "temperature": 100, "limitedBy": "silicon"}],
+]
+# not an enum value (a printed label, another spelling, a third kind, null, a list); a free-text companion key.
+# ([{"value": 160, "limitedBy": "package"}], a point without its temperature, stood here in the first commit of this
+# draft; the ruling "Optional on every point" makes it valid: it is a case of GOOD_NO_TEMPERATURE below.)
+BAD_LIMITED = [
+    [{"value": 120, "temperature": 25, "limitedBy": "bondWire"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "Silicon"}],
+    [{"value": 160, "temperature": 25, "limitedBy": "Package Limited"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "junction"}],
+    [{"value": 306, "temperature": 25, "limitedBy": None}],
+    [{"value": 306, "temperature": 25, "limitedBy": ["silicon", "package"]}],
+    [{"value": 160, "temperature": 25, "limitedBy": "package", "limitNote": "bond wires"}],
+]
+# At a case temperature of 25 C a list holds at most one point of each kind: none, silicon, package.
+BAD_TWINS_AT_25C = [
+    [{"value": 306, "temperature": 25}, {"value": 160, "temperature": 25}],
+    [{"value": 306, "temperature": 25}, {"value": 160, "temperature": 25, "reference": "case"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "silicon"}, {"value": 300, "temperature": 25, "limitedBy": "silicon"}],
+    [{"value": 160, "temperature": 25, "limitedBy": "package"},
+     {"value": 120, "temperature": 25.0, "reference": "case", "limitedBy": "package"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "silicon"}, {"value": 216, "temperature": 100, "limitedBy": "silicon"},
+     {"value": 160, "temperature": 25, "limitedBy": "package"}, {"value": 150, "temperature": 25, "limitedBy": "package"}],
+]
+
+
+@pytest.mark.parametrize("value", GOOD_LIMITED)
+def test_current_point_limited_by_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_LIMITED)
+def test_current_point_limited_by_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_TWINS_AT_25C)
+def test_one_case_point_at_25c_per_kind_of_limit(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value[:1]
+        assert_valid(sas_validator, doc)
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+# Vishay SiE822DF prints I_S "50 A at T_C = 25 C" under the note "Package limited is 50 A".
+@pytest.mark.parametrize("value", GOOD_LIMITED)
+def test_body_diode_current_limited_by_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_LIMITED + BAD_TWINS_AT_25C)
+def test_body_diode_current_limited_by_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+# Infineon AIGB50N65H5: "DC collector current, limited by Tvjmax: T_c = 25 C value limited by bondwire 80.0 A;
+# T_c = 100 C 56.0 A".
+def test_igbt_collector_current_limited_by_bondwire(sas_validator):
+    assert_valid(sas_validator, _igbt_with_current([{"value": 80, "temperature": 25, "limitedBy": "package"},
+                                                    {"value": 56, "temperature": 100, "limitedBy": "silicon"}]))
+
+
+@pytest.mark.parametrize("value", GOOD_LIMITED)
+def test_igbt_collector_current_limited_by_accepted(sas_validator, value):
+    assert_valid(sas_validator, _igbt_with_current(value))
+
+
+@pytest.mark.parametrize("value", BAD_LIMITED + BAD_TWINS_AT_25C)
+def test_igbt_collector_current_limited_by_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt_with_current(value))
+
+
+def test_limited_by_belongs_to_a_point_only(sas_validator, mosfet_doc):
+    """limitedBy is a key of a rating point: not of electrical beside a plain number, not of an ambient point."""
+    electrical = _mosfet_di(mosfet_doc)["electrical"]
+    assert_valid(sas_validator, mosfet_doc)
+    electrical["limitedBy"] = "package"
+    assert_invalid(sas_validator, mosfet_doc, contains="'limitedBy' was unexpected")
+    del electrical["limitedBy"]
+    doc = _ex("13_mosfet_ambient_only_si4896dy.json")
+    assert_valid(sas_validator, doc)
+    _mel(doc)["ambientRatings"][0]["points"][0]["limitedBy"] = "package"
+    assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# currentRatingPoint.temperature is optional (Alf 2026-12-30: "Optional on every point"). Absent = the datasheet
+# prints no temperature for the figure; never 25 C. AOS AOT1404L prints "I_D 220 A at T_C = 25 C, 157 A at
+# T_C = 100 C" and note G "The maximum current limited by package is 120A."; onsemi FDB8870 prints "160 A
+# (T_C = 25 C, V_GS = 10 V) (Note 1)" and "Notes: 1: Package current limitation is 80A."
+# ---------------------------------------------------------------------------
+
+NO_TEMPERATURE_EXAMPLE = "35_mosfet_package_limit_without_temperature_aot1404l.json"
+
+
+def test_example_without_temperature_validates(sas_validator):
+    doc = _ex(NO_TEMPERATURE_EXAMPLE)
+    assert_valid(sas_validator, doc)
+    electrical = _di(doc)["electrical"]
+    assert electrical["continuousDrainCurrent"] == [
+        {"value": 220, "temperature": 25},
+        {"value": 157, "temperature": 100},
+        {"value": 120, "limitedBy": "package"}]
+    assert "continuousDrainCurrentAt100C" not in electrical
+
+
+# AOS AOT1404L; onsemi FDB8870; a lone package figure; a lone silicon figure; a lone figure without temperature and
+# without kind; one point of each kind without temperature; a 25 C point and a point without temperature of one kind
+# (package, none, silicon) are two different figures; P-channel sign; beside a heatsink point; beside a labelled twin.
+GOOD_NO_TEMPERATURE = [
+    [{"value": 220, "temperature": 25}, {"value": 157, "temperature": 100}, {"value": 120, "limitedBy": "package"}],
+    [{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}],
+    [{"value": 80, "limitedBy": "package"}],
+    [{"value": 80, "limitedBy": "silicon"}],
+    [{"value": 9}],
+    [{"value": 9}, {"value": 12, "limitedBy": "silicon"}, {"value": 8, "limitedBy": "package"}],
+    [{"value": 160, "temperature": 25, "limitedBy": "package"}, {"value": 80, "limitedBy": "package"}],
+    [{"value": 160, "temperature": 25}, {"value": 150}],
+    [{"value": 306, "temperature": 25, "limitedBy": "silicon"}, {"value": 300, "limitedBy": "silicon"}],
+    [{"value": -14, "temperature": 25}, {"value": -13.5, "limitedBy": "package"}],
+    [{"value": 1000, "temperature": 45, "reference": "heatsink"}, {"value": 800, "limitedBy": "package"}],
+    [{"value": 306, "temperature": 25, "limitedBy": "silicon"}, {"value": 160, "temperature": 25, "limitedBy": "package"},
+     {"value": 150, "limitedBy": "package"}],
+]
+# reference without temperature (every value, with and without a kind); a temperature that is not a number; a point
+# without value; an empty point; a free-text companion key.
+BAD_NO_TEMPERATURE = [
+    [{"value": 80, "reference": "case", "limitedBy": "package"}],
+    [{"value": 80, "reference": "case"}],
+    [{"value": 80, "reference": "heatsink", "limitedBy": "package"}],
+    [{"value": 80, "reference": "junction", "limitedBy": "silicon"}],
+    [{"value": 80, "temperature": None, "limitedBy": "package"}],
+    [{"value": 80, "temperature": "notPrinted", "limitedBy": "package"}],
+    [{"limitedBy": "package"}],
+    [{}],
+    [{"value": 80, "limitedBy": "package", "condition": "note 1"}],
+]
+# Among the points without temperature a list holds at most one of each kind: none, silicon, package.
+BAD_TWINS_NO_TEMPERATURE = [
+    [{"value": 9}, {"value": 10}],
+    [{"value": 80, "limitedBy": "package"}, {"value": 35, "limitedBy": "package"}],
+    [{"value": 80, "limitedBy": "silicon"}, {"value": 35, "limitedBy": "silicon"}],
+    [{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}, {"value": 35, "limitedBy": "package"}],
+    [{"value": 160, "temperature": 25}, {"value": 150}, {"value": 80, "limitedBy": "package"}, {"value": 140}],
+]
+
+
+@pytest.mark.parametrize("value", GOOD_NO_TEMPERATURE)
+def test_current_point_without_temperature_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_NO_TEMPERATURE)
+def test_current_point_without_temperature_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        assert_valid(sas_validator, doc)
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_TWINS_NO_TEMPERATURE)
+def test_one_point_without_temperature_per_kind_of_limit(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = value[:-1]
+        assert_valid(sas_validator, doc)
+        electrical["continuousDrainCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", GOOD_NO_TEMPERATURE)
+def test_body_diode_current_without_temperature_accepted(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", BAD_NO_TEMPERATURE + BAD_TWINS_NO_TEMPERATURE)
+def test_body_diode_current_without_temperature_rejected(sas_validator, mosfet_doc, multi_die_doc, module_doc, value):
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["bodyDiodeContinuousCurrent"] = value
+        assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("value", GOOD_NO_TEMPERATURE)
+def test_igbt_collector_current_without_temperature_accepted(sas_validator, value):
+    assert_valid(sas_validator, _igbt_with_current(value))
+
+
+@pytest.mark.parametrize("value", BAD_NO_TEMPERATURE + BAD_TWINS_NO_TEMPERATURE)
+def test_igbt_collector_current_without_temperature_rejected(sas_validator, value):
+    assert_invalid(sas_validator, _igbt_with_current(value))
+
+
+def test_point_without_temperature_accepted_reversed_base_cases(sas_validator, mosfet_doc, multi_die_doc, module_doc):
+    """The two documents that tests older than this draft refused for a missing temperature, now valid by the ruling:
+    [{"value": 9}] (was test_drain_current_malformed_points_rejected[value1]) and [{"value": 115}] on an IGBT module
+    switch (was test_igbt_collector_current_rejects_malformed_points[bad1])."""
+    for doc, electrical in _current_slots(mosfet_doc, multi_die_doc, module_doc):
+        electrical["continuousDrainCurrent"] = [{"value": 9}]
+        assert_valid(sas_validator, doc)
+    _igbt_module(module_doc)["continuousCollectorCurrent"] = [{"value": 115}]
+    assert_valid(sas_validator, module_doc)

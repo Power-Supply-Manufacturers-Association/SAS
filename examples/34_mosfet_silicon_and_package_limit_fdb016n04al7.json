@@ -1,0 +1,88 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "onsemi",
+      "reference": "FDB016N04AL7",
+      "datasheetUrl": "https://www.onsemi.com/download/data-sheet/pdf/fdb016n04al7-d.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "FDB016N04AL7",
+          "technology": "Si",
+          "subType": "nChannel",
+          "case": "D2PAK-7L"
+        },
+        "electrical": {
+          "drainSourceVoltage": 40,
+          "gateSourceVoltageMax": 20,
+          "continuousDrainCurrent": [
+            {
+              "value": 306,
+              "temperature": 25,
+              "limitedBy": "silicon"
+            },
+            {
+              "value": 216,
+              "temperature": 100,
+              "limitedBy": "silicon"
+            },
+            {
+              "value": 160,
+              "temperature": 25,
+              "limitedBy": "package"
+            }
+          ],
+          "pulsedDrainCurrent": 1224,
+          "powerDissipation": 283,
+          "onResistance": {
+            "nominal": 0.00116,
+            "maximum": 0.0016
+          },
+          "onResistanceVgs": 10,
+          "gateThresholdVoltage": {
+            "minimum": 1.0,
+            "maximum": 3.0
+          },
+          "totalGateCharge": 1.29e-07,
+          "totalGateChargeVgs": 10
+        },
+        "thermal": {
+          "thermalResistanceJunctionCase": {
+            "maximum": 0.53
+          },
+          "thermalResistanceJunctionAmbient": {
+            "maximum": 62.5
+          },
+          "junctionTemperatureMax": 175,
+          "junctionTemperatureMin": -55
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "onsemi (Fairchild) FDB016N04AL7 datasheet, Rev. C1",
+            "sourceUrl": "https://www.onsemi.com/download/data-sheet/pdf/fdb016n04al7-d.pdf",
+            "retrievedDate": "2026-12-29",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-30",
+            "verificationMethod": "MOSFET Maximum Ratings (T_C = 25 C unless otherwise noted): V_DSS 40 V, V_GSS +/-20 V, I_D continuous 306 A (T_C = 25 C, Silicon Limited), 216 A (T_C = 100 C, Silicon Limited), 160 A (T_C = 25 C, Package Limited), I_DM 1224 A, P_D 283 W at T_C = 25 C, T_J -55 to +175 C; Thermal Characteristics: R_thJC max 0.53 C/W, R_thJA max 62.5 C/W; Electrical Characteristics: V_GS(th) 1.0 V min / 3.0 V max, R_DS(on) 1.16 mOhm typ / 1.6 mOhm max at V_GS = 10 V and I_D = 80 A, Q_g(tot) 129 nC typ at 10 V",
+            "fields": [
+              "electrical.drainSourceVoltage",
+              "electrical.gateSourceVoltageMax",
+              "electrical.continuousDrainCurrent",
+              "electrical.pulsedDrainCurrent",
+              "electrical.powerDissipation",
+              "electrical.onResistance",
+              "electrical.onResistanceVgs",
+              "electrical.gateThresholdVoltage",
+              "electrical.totalGateCharge",
+              "electrical.totalGateChargeVgs",
+              "thermal.thermalResistanceJunctionCase",
+              "thermal.thermalResistanceJunctionAmbient",
+              "thermal.junctionTemperatureMax",
+              "thermal.junctionTemperatureMin"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

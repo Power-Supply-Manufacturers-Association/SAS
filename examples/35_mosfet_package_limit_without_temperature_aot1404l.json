@@ -1,0 +1,88 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "Alpha & Omega Semiconductor",
+      "reference": "AOT1404L",
+      "datasheetUrl": "https://www.aosmd.com/sites/default/files/res/datasheets/AOT1404L.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "AOT1404L",
+          "technology": "Si",
+          "subType": "nChannel",
+          "case": "TO220"
+        },
+        "electrical": {
+          "drainSourceVoltage": 40,
+          "gateSourceVoltageMax": 20,
+          "continuousDrainCurrent": [
+            {
+              "value": 220,
+              "temperature": 25
+            },
+            {
+              "value": 157,
+              "temperature": 100
+            },
+            {
+              "value": 120,
+              "limitedBy": "package"
+            }
+          ],
+          "pulsedDrainCurrent": 500,
+          "powerDissipation": 417,
+          "onResistance": {
+            "nominal": 0.0036,
+            "maximum": 0.0042
+          },
+          "onResistanceVgs": 10,
+          "gateThresholdVoltage": {
+            "minimum": 2.5,
+            "nominal": 3.1,
+            "maximum": 3.7
+          },
+          "totalGateCharge": 7.1e-08,
+          "totalGateChargeVgs": 10
+        },
+        "thermal": {
+          "thermalResistanceJunctionCase": {
+            "nominal": 0.3,
+            "maximum": 0.36
+          },
+          "thermalResistanceJunctionAmbient": {
+            "nominal": 48,
+            "maximum": 60
+          },
+          "junctionTemperatureMax": 175,
+          "junctionTemperatureMin": -55
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "Alpha & Omega Semiconductor AOT1404L/AOB1404L datasheet, Rev1.1: January 2024",
+            "sourceUrl": "https://www.aosmd.com/sites/default/files/res/datasheets/AOT1404L.pdf",
+            "retrievedDate": "2026-12-26",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2026-12-30",
+            "verificationMethod": "Absolute Maximum Ratings (T_A = 25 C unless otherwise noted): V_DS 40 V, V_GS +/-20 V, I_D continuous 220 A at T_C = 25 C and 157 A at T_C = 100 C (row marked note G), I_DM 500 A, P_D 417 W at T_C = 25 C, T_J -55 to 175 C; note G: 'The maximum current limited by package is 120A.' (no temperature printed: the point without temperature); Thermal Characteristics: R_thJC steady state 0.3 C/W typ / 0.36 C/W max, R_thJA steady state 48 C/W typ / 60 C/W max; Electrical Characteristics (T_J = 25 C): V_GS(th) 2.5 V min / 3.1 V typ / 3.7 V max, R_DS(on) TO220 3.6 mOhm typ / 4.2 mOhm max at V_GS = 10 V and I_D = 20 A, Q_g(10V) 71 nC typ at V_DS = 20 V and I_D = 20 A",
+            "fields": [
+              "electrical.drainSourceVoltage",
+              "electrical.gateSourceVoltageMax",
+              "electrical.continuousDrainCurrent",
+              "electrical.pulsedDrainCurrent",
+              "electrical.powerDissipation",
+              "electrical.onResistance",
+              "electrical.onResistanceVgs",
+              "electrical.gateThresholdVoltage",
+              "electrical.totalGateCharge",
+              "electrical.totalGateChargeVgs",
+              "thermal.thermalResistanceJunctionCase",
+              "thermal.thermalResistanceJunctionAmbient",
+              "thermal.junctionTemperatureMax",
+              "thermal.junctionTemperatureMin"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

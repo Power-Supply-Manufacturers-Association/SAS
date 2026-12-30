@@ -371,6 +371,8 @@ SAS/
 |   +-- 31_optocoupler_no_technology_tlp383.json  phototransistor coupler whose sheet names no detector material (part.technologyNotStated)
 |   +-- 32_thyristor_quadrac_q4006lttp.json  400 V / 6 A quadrac: triac with a built-in trigger diac (V_BO 33 V to 43 V)
 |   +-- 33_thyristor_quadrac_alternistor_q6015lthtp.json  600 V / 15 A alternistor quadrac
+|   +-- 34_mosfet_silicon_and_package_limit_fdb016n04al7.json  I_D printed twice at T_C = 25 C: 306 A silicon limited, 160 A package limited (limitedBy)
+|   +-- 35_mosfet_package_limit_without_temperature_aot1404l.json  I_D 220 A at T_C = 25 C plus a package limit of 120 A printed with no temperature (a point without temperature)
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
@@ -530,7 +532,7 @@ Key features demonstrated:
 | Field | MOSFET | Diode | IGBT | BJT |
 |-------|--------|-------|------|-----|
 | **Voltage rating** | drainSourceVoltage | reverseVoltage | collectorEmitterVoltage | collectorEmitterVoltage |
-| **Current rating** | continuousDrainCurrent (T_C: number at 25 °C, or `{value, temperature}` points; a point with `reference: "heatsink"` is rated at T_H, one with `reference: "junction"` at T_J); ambientRatings[] (T_A, board-mounted) | forwardCurrent | continuousCollectorCurrent (same type) | collectorCurrent |
+| **Current rating** | continuousDrainCurrent (T_C: number at 25 °C, or `{value, temperature}` points; a point with `reference: "heatsink"` is rated at T_H, one with `reference: "junction"` at T_J; a point with `limitedBy: "silicon"` / `"package"` says which of two printed figures it is; a point without `temperature` is a figure printed with no temperature, never 25 °C); ambientRatings[] (T_A, board-mounted) | forwardCurrent | continuousCollectorCurrent (same type) | collectorCurrent |
 | **On-state loss param** | onResistance | forwardVoltage | collectorEmitterSaturation | saturationVoltage |
 | **Gate/base threshold** | gateThresholdVoltage | -- | gateThresholdVoltage | -- |
 | **Switching energy** | (from Q_g, times) | -- | turnOnEnergy, turnOffEnergy | -- |
