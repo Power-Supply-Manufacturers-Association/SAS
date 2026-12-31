@@ -70,6 +70,10 @@
 //                  keeps the printed sign (Alf 2026-12-27): negative on a pChannel part, positive on an nChannel one,
 //                  either when part.subType states neither; its magnitude is I_S everywhere above. A zero, or a sign
 //                  that contradicts the stated channel, is refused (a bare number MissingField, a point InvalidValue).
+//                  A stated I_S that is a point list (SAS continuousCurrentRating) is read by
+//                  continuous_current_rating_case_25c below: the lowest applicable figure at T_C = 25 C (Alf
+//                  2026-12-31), the smallest magnitude among its case points at 25 C and a package-limited point
+//                  printed without a temperature; a list without a case point at 25 C is refused InvalidValue.
 //                  PIECEWISE_LINEAR: the "Dbody" atom is the PEAS behavioral
 //                  piecewiseLinearDiode {Vf, Rd, offState from the request}. SPICE_DIODE_CARD: a diode atom stating
 //                  forwardVoltage = Vf + Rd * I_S at forwardVoltageAt = I_S, reverseVoltage = drainSourceVoltage,
@@ -512,6 +516,36 @@ private:
 // PIECEWISE_LINEAR only). Anything malformed (including a junctionTemperature that is present but not a number, or a
 // cossModel that is present but not one of the two names) throws SasConversionError InvalidRequest.
 SasLoweringRequest request_from_json(const nlohmann::json& request);
+
+// The electrical field of a datasheetInfo that holds a SAS continuousCurrentRating (schemas/utils.json).
+enum class ContinuousCurrentRatingField {
+    MOSFET_CONTINUOUS_DRAIN_CURRENT,        // mosfet electrical.continuousDrainCurrent (I_D)
+    MOSFET_BODY_DIODE_CONTINUOUS_CURRENT,   // mosfet electrical.bodyDiodeContinuousCurrent (I_S)
+    IGBT_CONTINUOUS_COLLECTOR_CURRENT       // igbt electrical.continuousCollectorCurrent (I_C)
+};
+
+// The continuous rating at T_C = 25 C [A, magnitude] that `field` of a datasheetInfo (manufacturerInfo.datasheetInfo
+// of a mosfet or igbt record) states: the reader the MOSFET lowering takes its body-diode I_S from. A plain number is
+// that rating. A list of currentRatingPoint {value, temperature?, reference?, limitedBy?} yields THE LOWEST
+// APPLICABLE FIGURE (Alf 2026-12-31): the smallest magnitude among the list's case points at 25 C (reference absent
+// or 'case'; unlabelled, silicon-limited or package-limited) and its package-limited point printed without a
+// temperature. onsemi FDB8870, 160 A at T_C = 25 C and "Package current limitation is 80A": 80 A. onsemi
+// FDB016N04AL7, 306 A silicon and 160 A package at 25 C: 160 A. AOS AOT1404L, 220 A at 25 C, 157 A at 100 C and a
+// 120 A package limit without temperature: 120 A.
+// A point without temperature is never a 25 C point by itself: a list without a case point at 25 C (only points
+// without temperature, only heatsink / junction points, only other temperatures) is refused InvalidValue, never
+// derated or substituted. A heatsink or junction point, a case point at another temperature and an unlabelled or
+// silicon-limited point without temperature take no part in the rating and are not an error.
+// Throws SasConversionError, fields() naming manufacturerInfo.datasheetInfo.electrical.<field>: MissingField when the
+// field is absent, or is a bare number that is zero or of the wrong sign; InvalidValue for a list without a case
+// point at 25 C, a point that is not an object with a numeric value, a temperature that is not a number, a reference
+// that is not case / heatsink / junction or that stands on a point without temperature, a limitedBy that is not
+// silicon / package, two points of one kind (unlabelled, silicon, package) at T_C = 25 C or two of one kind without
+// temperature, and a figure taking part in the rating that is zero or of the wrong sign. The sign a MOSFET's figures
+// must print follows part.subType (negative on pChannel, positive on nChannel, either when it states neither); an
+// IGBT's collector current is positive.
+double continuous_current_rating_case_25c(const nlohmann::json& datasheetInfo, ContinuousCurrentRatingField field,
+                                          const std::string& name = "semiconductor");
 
 nlohmann::json sas_to_cias(const nlohmann::json& peas,
                            const PEAS::Fidelity& fidelity,

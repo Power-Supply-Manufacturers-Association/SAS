@@ -1755,3 +1755,319 @@ TEST_CASE("SAS DATASHEET MOSFET body-diode I_S keeps the printed sign of its cha
         CHECK(refusal_fields([&] { SAS::sas_to_cias(z, real, kCard); }) == isField);
     }
 }
+
+// ── SAS currentRatingPoint with limitedBy and without temperature (SAS 126f669; reader rule Alf 2026-12-31) ─────────
+// The continuous rating at T_C = 25 C of a continuousCurrentRating list is THE LOWEST APPLICABLE FIGURE (Alf
+// 2026-12-31, "The lowest applicable figure (Recommended)"): the smallest magnitude among the list's case points at
+// 25 C (unlabelled, silicon, package) and its package-limited point printed without a temperature. A point without
+// temperature is never a 25 C point by itself; an unlabelled or silicon-limited one takes no part in the rating.
+// The lists below are the printed figures the SAS schema tests and examples 34 / 35 carry (tests/test_schemas.py,
+// GOOD_LIMITED / GOOD_NO_TEMPERATURE), read through SAS::continuous_current_rating_case_25c, the reader the MOSFET
+// lowering takes its body-diode I_S from. Assertions are on the value and on the reason enum, never on message text.
+namespace ratingpoints {
+using Field = SAS::ContinuousCurrentRatingField;
+const std::vector<std::string> kDrainField{"manufacturerInfo.datasheetInfo.electrical.continuousDrainCurrent"};
+const std::vector<std::string> kSourceField{"manufacturerInfo.datasheetInfo.electrical.bodyDiodeContinuousCurrent"};
+const std::vector<std::string> kCollectorField{"manufacturerInfo.datasheetInfo.electrical.continuousCollectorCurrent"};
+
+// A datasheetInfo that states one rating (TEST INPUT: only the field under test and, for a MOSFET, its channel).
+json ds_with(const char* key, const std::string& rating, const char* subType) {
+    json ds;
+    if (subType) ds["part"]["subType"] = subType;
+    ds["electrical"][key] = json::parse(rating);
+    return ds;
+}
+json drain(const std::string& rating, const char* subType = "nChannel") {
+    return ds_with("continuousDrainCurrent", rating, subType);
+}
+json source(const std::string& rating, const char* subType = "nChannel") {
+    return ds_with("bodyDiodeContinuousCurrent", rating, subType);
+}
+json collector(const std::string& rating) { return ds_with("continuousCollectorCurrent", rating, nullptr); }
+
+// The rating read, or an empty optional when the reader refuses (that fails the CHECK it feeds; the case goes on).
+std::optional<double> rated(const json& ds, Field field) {
+    try {
+        return SAS::continuous_current_rating_case_25c(ds, field);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+std::optional<SAS::SasErrorReason> refused(const json& ds, Field field) {
+    return refusal([&] { SAS::continuous_current_rating_case_25c(ds, field); });
+}
+std::optional<std::vector<std::string>> refused_fields(const json& ds, Field field) {
+    return wp0a2::refusal_fields([&] { SAS::continuous_current_rating_case_25c(ds, field); });
+}
+} // namespace ratingpoints
+
+TEST_CASE("SAS continuous rating at Tc = 25 C: the lowest applicable figure (MOSFET drain current)",
+          "[sas][rating-points][drain-current]") {
+    using namespace ratingpoints;
+    const Field iD = Field::MOSFET_CONTINUOUS_DRAIN_CURRENT;
+    // A plain number is the rating at Tc = 25 C; one case point at 25 C is that point (a 100 C point takes no part).
+    CHECK(rated(drain("46"), iD) == 46.0);
+    CHECK(rated(drain(R"([{"value":220,"temperature":25},{"value":157,"temperature":100}])"), iD) == 220.0);
+    // onsemi FDB8870: "160 A (T_C = 25 C, V_GS = 10 V) (Note 1)", "Notes: 1: Package current limitation is 80A".
+    CHECK(rated(drain(R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"}])"), iD) == 80.0);
+    // onsemi FDB016N04AL7 (examples/34): 306 A / 216 A Silicon Limited at 25 / 100 C, 160 A Package Limited at 25 C.
+    CHECK(rated(drain(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":216,"temperature":100,"limitedBy":"silicon"},
+                          {"value":160,"temperature":25,"limitedBy":"package"}])"), iD) == 160.0);
+    // AOS AOT1404L (examples/35): 220 A at 25 C, 157 A at 100 C, note G "limited by package is 120A".
+    CHECK(rated(drain(R"([{"value":220,"temperature":25},{"value":157,"temperature":100},
+                          {"value":120,"limitedBy":"package"}])"), iD) == 120.0);
+    // onsemi FDD8770: 35 A Package Limited, 210 A Die Limited, both at 25 C. The order of the points carries nothing.
+    CHECK(rated(drain(R"([{"value":35,"temperature":25,"limitedBy":"package"},
+                          {"value":210,"temperature":25,"limitedBy":"silicon"}])"), iD) == 35.0);
+    CHECK(rated(drain(R"([{"value":210,"temperature":25,"limitedBy":"silicon"},
+                          {"value":35,"temperature":25,"limitedBy":"package"}])"), iD) == 35.0);
+    // onsemi FDB088N08: the package figure (120 A) is ABOVE the silicon one (85 A): the lowest figure is the silicon one.
+    CHECK(rated(drain(R"([{"value":85,"temperature":25,"limitedBy":"silicon"},
+                          {"value":60,"temperature":100,"limitedBy":"silicon"},
+                          {"value":120,"temperature":25,"limitedBy":"package"}])"), iD) == 85.0);
+    // Shapes of the schema (GOOD_NO_TEMPERATURE; no sheet is named for them). A package figure at 25 C and another
+    // without temperature are two figures: the lowest. A package limit above the 25 C figure does not raise it.
+    CHECK(rated(drain(R"([{"value":160,"temperature":25,"limitedBy":"package"},{"value":80,"limitedBy":"package"}])"),
+                iD) == 80.0);
+    CHECK(rated(drain(R"([{"value":160,"temperature":25},{"value":200,"limitedBy":"package"}])"), iD) == 160.0);
+    // An unlabelled or a silicon-limited point without temperature takes no part in the 25 C rating, and does not make
+    // the reader fail: the rating is the 25 C point, even where the temperature-less figure is the lower one.
+    CHECK(rated(drain(R"([{"value":160,"temperature":25},{"value":150}])"), iD) == 160.0);
+    CHECK(rated(drain(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},{"value":300,"limitedBy":"silicon"}])"),
+                iD) == 306.0);
+    // One point of each kind without temperature beside a 25 C point: only the package one takes part.
+    CHECK(rated(drain(R"([{"value":20,"temperature":25},{"value":9},{"value":12,"limitedBy":"silicon"},
+                          {"value":15,"limitedBy":"package"}])"), iD) == 15.0);
+    // A heatsink or junction point at 25 C is not a case point (TI LMG3410R070 rates at T_J): it takes no part.
+    CHECK(rated(drain(R"([{"value":160,"temperature":25},{"value":40,"temperature":25,"reference":"junction"},
+                          {"value":50,"temperature":25,"reference":"heatsink"},
+                          {"value":80,"limitedBy":"package"}])"), iD) == 80.0);
+    // P-channel: the printed sign is kept on every point, the magnitude is compared and returned. Vishay SiB5215DK
+    // prints -9 A package limited at T_C = 25 C and 70 C; the second list is the schema's P-channel shape.
+    CHECK(rated(drain(R"([{"value":-9,"temperature":25,"limitedBy":"package"},
+                          {"value":-9,"temperature":70,"limitedBy":"package"}])", "pChannel"), iD) == 9.0);
+    CHECK(rated(drain(R"([{"value":-14,"temperature":25},{"value":-13.5,"limitedBy":"package"}])", "pChannel"), iD)
+          == 13.5);
+}
+
+TEST_CASE("SAS continuous rating at Tc = 25 C: a point without temperature is never a 25 C point by itself",
+          "[sas][rating-points][drain-current]") {
+    using namespace ratingpoints;
+    using R = SAS::SasErrorReason;
+    const Field iD = Field::MOSFET_CONTINUOUS_DRAIN_CURRENT;
+    // Schema-valid lists that state no case rating at 25 C: refused InvalidValue, never read as 25 C, never substituted.
+    for (const char* none : {R"([{"value":80,"limitedBy":"package"}])", R"([{"value":80,"limitedBy":"silicon"}])",
+                             R"([{"value":9}])",
+                             R"([{"value":9},{"value":12,"limitedBy":"silicon"},{"value":8,"limitedBy":"package"}])",
+                             R"([{"value":157,"temperature":100},{"value":120,"limitedBy":"package"}])",
+                             R"([{"value":1000,"temperature":45,"reference":"heatsink"},{"value":800,"limitedBy":"package"}])",
+                             R"([{"value":40,"temperature":25,"reference":"junction"},{"value":30,"limitedBy":"package"}])",
+                             R"([])"}) {
+        INFO(none);
+        CHECK(refused(drain(none), iD) == R::InvalidValue);
+        CHECK(refused_fields(drain(none), iD) == kDrainField);
+    }
+    // The field absent: MissingField, naming it.
+    json absent = drain("46");
+    absent["electrical"].erase("continuousDrainCurrent");
+    CHECK(refused(absent, iD) == R::MissingField);
+    CHECK(refused_fields(absent, iD) == kDrainField);
+}
+
+TEST_CASE("SAS continuous rating at Tc = 25 C: malformed points and two points of one kind are refused",
+          "[sas][rating-points][drain-current]") {
+    using namespace ratingpoints;
+    using R = SAS::SasErrorReason;
+    const Field iD = Field::MOSFET_CONTINUOUS_DRAIN_CURRENT;
+    const char* bad[] = {
+        // an unknown limitedBy value (a bond-wire limit is written 'package'), and one that is not a string
+        R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"bondwire"}])",
+        R"([{"value":160,"temperature":25,"limitedBy":"Package"}])",
+        R"([{"value":160,"temperature":25,"limitedBy":null}])",
+        R"([{"value":160,"temperature":25},{"value":80,"limitedBy":1}])",
+        // a reference without temperature: a point without temperature states no thermal condition
+        R"([{"value":160,"temperature":25},{"value":80,"reference":"case","limitedBy":"package"}])",
+        R"([{"value":160,"temperature":25},{"value":80,"reference":"heatsink"}])",
+        // an unknown reference
+        R"([{"value":160,"temperature":25,"reference":"ambient"}])",
+        // a temperature that is present but not a number (absent is the only way to print none), a point without a
+        // numeric value, a point that is not an object
+        R"([{"value":160,"temperature":25},{"value":80,"temperature":null,"limitedBy":"package"}])",
+        R"([{"value":160,"temperature":"25"}])",
+        R"([{"temperature":25}])",
+        R"([{"value":"160","temperature":25}])",
+        R"([{"value":160,"temperature":25},{"limitedBy":"package"}])",
+        R"([160])",
+        // two points of the SAME kind at Tc = 25 C (the reference written or not), different or equal in value
+        R"([{"value":160,"temperature":25},{"value":150,"temperature":25}])",
+        R"([{"value":160,"temperature":25},{"value":150,"temperature":25,"reference":"case"}])",
+        R"([{"value":160,"temperature":25},{"value":160,"temperature":25,"reference":"case"}])",
+        R"([{"value":306,"temperature":25,"limitedBy":"silicon"},{"value":300,"temperature":25,"limitedBy":"silicon"}])",
+        R"([{"value":160,"temperature":25,"limitedBy":"package"},{"value":150,"temperature":25,"limitedBy":"package"}])",
+        // two points of the same kind without temperature
+        R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"},{"value":70,"limitedBy":"package"}])",
+        R"([{"value":160,"temperature":25},{"value":150,"limitedBy":"silicon"},{"value":140,"limitedBy":"silicon"}])",
+        R"([{"value":160,"temperature":25},{"value":150},{"value":140}])",
+        // a figure that takes part in the rating with a zero value, or with the sign an nChannel part does not print
+        R"([{"value":160,"temperature":25},{"value":0,"limitedBy":"package"}])",
+        R"([{"value":160,"temperature":25},{"value":-80,"limitedBy":"package"}])",
+        R"([{"value":-160,"temperature":25,"limitedBy":"silicon"},{"value":80,"temperature":25,"limitedBy":"package"}])"};
+    for (const char* b : bad) {
+        INFO(b);
+        CHECK(refused(drain(b), iD) == R::InvalidValue);
+        CHECK(refused_fields(drain(b), iD) == kDrainField);
+    }
+    // pChannel: a positive package limit beside a negative 25 C figure contradicts the channel.
+    CHECK(refused(drain(R"([{"value":-14,"temperature":25},{"value":13.5,"limitedBy":"package"}])", "pChannel"), iD)
+          == R::InvalidValue);
+}
+
+// The body-diode current (I_S) is the field the lowering reads. Through the reader: Infineon FF1300UXTR23T2M1P
+// (examples/27) rates I_S at heatsink temperature only, so it has no case rating at 25 C. Through the lowering, on
+// IPP65R045C7 (I_S = 46 A at T_C = 25 C, body-diode curve drawn to 99.99 A). TEST INPUT: the package limits beside
+// the 46 A (40 A, 30 A, 60 A) are not figures of that datasheet; they put each point shape through sas_lower.
+TEST_CASE("SAS DATASHEET MOSFET body-diode I_S from points with limitedBy and without temperature",
+          "[sas][wp0a2][mosfet][is-points][rating-points]") {
+    using namespace wp0a2;
+    using namespace ratingpoints;
+    using R = SAS::SasErrorReason;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const Field iS = Field::MOSFET_BODY_DIODE_CONTINUOUS_CURRENT;
+    CHECK(rated(source("46"), iS) == 46.0);
+    CHECK(rated(source(R"([{"value":46,"temperature":25},{"value":40,"limitedBy":"package"}])"), iS) == 40.0);
+    CHECK(refused(source(R"([{"value":870,"temperature":45,"reference":"heatsink"}])"), iS) == R::InvalidValue);
+    CHECK(refused_fields(source(R"([{"value":46}])"), iS) == kSourceField);
+
+    auto with_is = [](const char* rating) {
+        json d = ipp045_with_body_diode();
+        ds_of(d, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = json::parse(rating);
+        return d;
+    };
+    const SAS::SasLowering bare46 = SAS::sas_lower(ipp045_with_body_diode(), real, kCard);
+    json d40 = ipp045_with_body_diode();
+    ds_of(d40, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = 40.0;
+    const SAS::SasLowering bare40 = SAS::sas_lower(d40, real, kCard);
+    CHECK(bare40.bodyDiode->ratedCurrent == 40.0);
+    CHECK(bare40.coss->belowZeroVoltage != bare46.coss->belowZeroVoltage);   // the two ratings give different models
+
+    // A package limit below the 25 C figure, without temperature or at 25 C: I_S is the package figure, and the
+    // lowering is the one of the plain 40 A.
+    for (const char* lower : {R"([{"value":46,"temperature":25},{"value":40,"limitedBy":"package"}])",
+                              R"([{"value":46,"temperature":25,"limitedBy":"silicon"},
+                                  {"value":40,"temperature":25,"limitedBy":"package"}])",
+                              R"([{"value":46,"temperature":25},{"value":30,"temperature":100},
+                                  {"value":40,"temperature":25,"limitedBy":"package"}])"}) {
+        INFO(lower);
+        const SAS::SasLowering l = SAS::sas_lower(with_is(lower), real, kCard);
+        CHECK(l.bodyDiode->ratedCurrent == 40.0);
+        CHECK(l.bodyDiode->ratedCurrentSource == SAS::FitCurrentSource::BODY_DIODE_CONTINUOUS_CURRENT);
+        CHECK(l.bodyDiode->forwardVoltage == bare40.bodyDiode->forwardVoltage);
+        CHECK(l.bodyDiode->resistance == bare40.bodyDiode->resistance);
+        CHECK(l.coss->belowZeroVoltage == bare40.coss->belowZeroVoltage);
+        CHECK(l.coss->ratedBodyDiodeCurrent == 40.0);
+    }
+    // An unlabelled or silicon-limited point without temperature, or a package limit above the 25 C figure: I_S stays
+    // the 46 A of the 25 C point, the lowering is the plain-number one, and nothing is refused.
+    for (const char* same : {R"([{"value":46,"temperature":25},{"value":30}])",
+                             R"([{"value":46,"temperature":25},{"value":30,"limitedBy":"silicon"}])",
+                             R"([{"value":46,"temperature":25},{"value":60,"limitedBy":"package"}])"}) {
+        INFO(same);
+        const SAS::SasLowering l = SAS::sas_lower(with_is(same), real, kCard);
+        CHECK(l.bodyDiode->ratedCurrent == 46.0);
+        CHECK(l.bodyDiode->forwardVoltage == bare46.bodyDiode->forwardVoltage);
+        CHECK(l.bodyDiode->resistance == bare46.bodyDiode->resistance);
+        CHECK(l.coss->belowZeroVoltage == bare46.coss->belowZeroVoltage);
+    }
+    // P-channel (TEST INPUT: the same record with its subType switched): printed signs kept, magnitude used.
+    json p = with_is(R"([{"value":-46,"temperature":25},{"value":-40,"limitedBy":"package"}])");
+    ds_of(p, "mosfet")["part"]["subType"] = "pChannel";
+    CHECK(SAS::sas_lower(p, real, kCard).bodyDiode->ratedCurrent == 40.0);
+
+    // Refused by the lowering with the reason enum, naming the field: no case point at 25 C (a point without
+    // temperature is not one), a reference without temperature, two points of one kind at 25 C, a package limit of
+    // the wrong sign.
+    for (const char* bad : {R"([{"value":46}])", R"([{"value":40,"limitedBy":"package"}])",
+                            R"([{"value":46,"limitedBy":"silicon"},{"value":40,"limitedBy":"package"}])",
+                            R"([{"value":46,"temperature":25},{"value":40,"reference":"case","limitedBy":"package"}])",
+                            R"([{"value":46,"temperature":25},{"value":44,"temperature":25}])",
+                            R"([{"value":46,"temperature":25,"limitedBy":"package"},
+                                {"value":40,"temperature":25,"limitedBy":"package"}])",
+                            R"([{"value":46,"temperature":25},{"value":-40,"limitedBy":"package"}])"}) {
+        INFO(bad);
+        const json d = with_is(bad);
+        CHECK(refusal([&] { SAS::sas_to_cias(d, real, kCard); }) == R::InvalidValue);
+        CHECK(refusal_fields([&] { SAS::sas_to_cias(d, real, kCard); }) == kSourceField);
+    }
+    // An unknown limitedBy is schema-invalid: the record is refused (by the typed SAS parse, as an unknown reference
+    // is), never lowered.
+    CHECK_THROWS(SAS::sas_to_cias(with_is(R"([{"value":46,"temperature":25},{"value":40,"limitedBy":"bondwire"}])"),
+                                  real, kCard));
+}
+
+// The lowering does not read continuousDrainCurrent: the switch atom is the record itself, so a point list reaches
+// the leaf exactly as the record states it. A point without temperature stays without the key: a "temperature": null
+// (what a typed round trip of an absent optional would write) is refused by the schema. TEST INPUT: IPP65R045C7 with
+// its 46 A written as a point list beside a package limit that is not a figure of its datasheet.
+TEST_CASE("SAS DATASHEET MOSFET leaf carries rating points as the record states them (no null temperature)",
+          "[sas][wp0a2][mosfet][rating-points]") {
+    using namespace wp0a2;
+    const Fidelity real(Fidelity::Origin::DATASHEET);
+    const json iD = json::parse(R"([{"value":46,"temperature":25,"limitedBy":"silicon"},{"value":40,"limitedBy":"package"}])");
+    const json iS = json::parse(R"([{"value":46,"temperature":25},{"value":40,"limitedBy":"package"}])");
+    json d = ipp045_with_body_diode();
+    ds_of(d, "mosfet")["electrical"]["continuousDrainCurrent"] = iD;
+    ds_of(d, "mosfet")["electrical"]["bodyDiodeContinuousCurrent"] = iS;
+    const json leaf = SAS::sas_to_cias(d, real, kCard);
+    size_t atoms = 0;
+    for (const auto& c : leaf.at("components")) {
+        const json& data = c.at("data");
+        if (!data.contains("semiconductor") || !data.at("semiconductor").contains("mosfet")) continue;
+        ++atoms;
+        const json& el = data.at("semiconductor").at("mosfet").at("manufacturerInfo").at("datasheetInfo").at("electrical");
+        CHECK(el.at("continuousDrainCurrent") == iD);
+        CHECK(el.at("bodyDiodeContinuousCurrent") == iS);
+        CHECK(!el.at("continuousDrainCurrent").at(1).contains("temperature"));
+        CHECK(!el.at("bodyDiodeContinuousCurrent").at(1).contains("temperature"));
+    }
+    CHECK(atoms == 1);
+    // No atom of the leaf carries a null anywhere in a rating point.
+    CHECK(leaf.dump().find("\"temperature\":null") == std::string::npos);
+    // The leaf's real consumer still takes it.
+    CHECK_NOTHROW(emitted(leaf));
+}
+
+// IGBT collector current: the converter does not lower an IGBT (UnsupportedConfiguration), so I_C is read through
+// the reader only. Infineon AIGB50N65H5: "DC collector current, limited by Tvjmax: T_c = 25 C value limited by
+// bondwire 80.0 A; T_c = 100 C 56.0 A" (a bond-wire limit is written 'package').
+TEST_CASE("SAS continuous rating at Tc = 25 C: IGBT collector current", "[sas][rating-points][collector-current]") {
+    using namespace ratingpoints;
+    using R = SAS::SasErrorReason;
+    const Field iC = Field::IGBT_CONTINUOUS_COLLECTOR_CURRENT;
+    CHECK(rated(collector(R"([{"value":80,"temperature":25,"limitedBy":"package"},
+                              {"value":56,"temperature":100,"limitedBy":"silicon"}])"), iC) == 80.0);
+    CHECK(rated(collector("115"), iC) == 115.0);
+    // Shapes of the schema: a silicon and a package figure at 25 C; a package limit without temperature.
+    CHECK(rated(collector(R"([{"value":210,"temperature":25,"limitedBy":"silicon"},
+                              {"value":35,"temperature":25,"limitedBy":"package"}])"), iC) == 35.0);
+    CHECK(rated(collector(R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"}])"), iC) == 80.0);
+    CHECK(rated(collector(R"([{"value":160,"temperature":25},{"value":150}])"), iC) == 160.0);
+    // A point without temperature alone ([{"value": 115}], schema-valid since SAS 126f669) is no 25 C rating.
+    for (const char* bad : {R"([{"value":115}])", R"([{"value":80,"limitedBy":"package"}])",
+                            R"([{"value":56,"temperature":100,"limitedBy":"silicon"}])",
+                            R"([{"value":80,"temperature":25},{"value":70,"limitedBy":"tvjmax"}])",
+                            R"([{"value":80,"temperature":25},{"value":70,"reference":"case"}])",
+                            R"([{"value":80,"temperature":25},{"value":70,"temperature":25}])",
+                            // an IGBT prints a positive collector current
+                            R"([{"value":-80,"temperature":25}])",
+                            R"([{"value":80,"temperature":25},{"value":-70,"limitedBy":"package"}])"}) {
+        INFO(bad);
+        CHECK(refused(collector(bad), iC) == R::InvalidValue);
+        CHECK(refused_fields(collector(bad), iC) == kCollectorField);
+    }
+    CHECK(refused(collector("-115"), iC) == R::MissingField);   // a bare number that is no positive current
+    // The lowering itself still refuses an IGBT document.
+    const json igbt = json::parse(R"({"semiconductor": {"igbt": {}}})");
+    CHECK(refusal([&] { SAS::sas_to_cias(igbt, Fidelity(Fidelity::Origin::DATASHEET), kCard); })
+          == R::UnsupportedConfiguration);
+}

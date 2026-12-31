@@ -3,6 +3,7 @@
 #include "Dimension.hpp"  // PEAS::resolve_dimensional_values
 #include "DimensionJson.hpp"  // PEAS::resolve_dimensional_values (json overload)
 
+#include <array>
 #include <stdexcept>
 #include <optional>
 #include <variant>
@@ -378,14 +379,36 @@ const char* rating_sign_words(RatingSign sign) {
     return "a nonzero current";
 }
 
-// The magnitude of the T_C = 25 C rating of a SAS continuousCurrentRating field (bodyDiodeContinuousCurrent, Alf
-// 2026-12-27) of a MOSFET: a bare number is that rating; a list of {value, temperature, reference?} points yields its
-// CASE point at 25 C. A heatsink (T_H) or junction (T_J) point is never a case rating and a case point at another
-// temperature is not the 25 C one: a list without a case point at 25 C is refused InvalidValue, never derated or
-// substituted. An unknown reference, a malformed point or two different case ratings at 25 C are refused InvalidValue
-// too. The rating keeps the printed sign (`sign`, from mosfet_rating_sign): a zero, or a sign that contradicts the
-// stated channel, is refused (a bare number MissingField, as rated_current refuses it; a point InvalidValue). The
-// magnitude is returned: the caller works in source-to-drain current.
+// The kind of limit a continuousCurrentRating point states (currentRatingPoint.limitedBy, SAS schemas/utils.json).
+// The values index the per-kind slots of rated_current_case_25c.
+enum class RatingLimit : size_t { UNLABELLED = 0, SILICON = 1, PACKAGE = 2 };
+constexpr size_t RATING_LIMIT_KINDS = 3;
+
+const char* rating_limit_words(RatingLimit limit) {
+    if (limit == RatingLimit::SILICON) return "silicon-limited";
+    if (limit == RatingLimit::PACKAGE) return "package-limited";
+    return "unlabelled";
+}
+
+// The magnitude of the continuous rating at T_C = 25 C of a SAS continuousCurrentRating field (schemas/utils.json:
+// MOSFET continuousDrainCurrent and bodyDiodeContinuousCurrent, IGBT continuousCollectorCurrent). A bare number is
+// that rating. A list of {value, temperature?, reference?, limitedBy?} points yields THE LOWEST APPLICABLE FIGURE
+// (Alf 2026-12-31, "The lowest applicable figure (Recommended)"): the smallest magnitude among
+//   - its CASE points at 25 C (reference absent or 'case'), whatever their kind of limit (unlabelled, silicon,
+//     package), and
+//   - its PACKAGE-limited point printed without a temperature (onsemi FDB8870: 160 A at T_C = 25 C and "Package
+//     current limitation is 80A" give 80 A; AOS AOT1404L: 220 A at 25 C and a 120 A package limit give 120 A).
+// A point without temperature is never read as a 25 C point by itself: a list without a case point at 25 C is refused
+// InvalidValue, never derated or substituted, whatever else it holds. These points take no part in the rating and do
+// not make the reader fail: a heatsink (T_H) or junction (T_J) point, a case point at another temperature, and an
+// unlabelled or silicon-limited point without temperature.
+// Refused InvalidValue: a point that is not an object with a numeric value; a temperature that is present but not a
+// number; a reference that is not case / heatsink / junction, or that stands on a point without temperature; a
+// limitedBy that is not silicon / package; and two points of one kind (unlabelled, silicon, package) at T_C = 25 C,
+// or two of one kind without temperature (the schema's at-most-one-of-each-kind rules; equal values included).
+// The rating keeps the printed sign (`sign`): a zero, or a sign that contradicts the stated channel, on a figure that
+// takes part in the rating is refused (a bare number MissingField, as rated_current refuses it; a point InvalidValue).
+// The magnitude is returned: the caller works in source-to-drain current.
 double rated_current_case_25c(const json& el, const char* key, const std::string& name, const std::string& why,
                               RatingSign sign) {
     const std::string f = std::string("manufacturerInfo.datasheetInfo.electrical.") + key;
@@ -398,30 +421,62 @@ double rated_current_case_25c(const json& el, const char* key, const std::string
             fail(SasErrorReason::MissingField, {f}, who + " = " + num(i) + " is not " + rating_sign_words(sign));
         return std::fabs(i);
     }
-    std::optional<double> at25;
+    // One slot per kind of limit: the case point at 25 C, and the point without temperature.
+    std::array<std::optional<double>, RATING_LIMIT_KINDS> at25, noTemperature;
     for (const json& p : el.at(key)) {
-        if (!p.is_object() || !p.contains("value") || !p.contains("temperature") || !p.at("value").is_number() ||
-            !p.at("temperature").is_number())
-            fail(SasErrorReason::InvalidValue, {f}, who + " has a point that is not {value, temperature} numbers");
+        if (!p.is_object() || !p.contains("value") || !p.at("value").is_number())
+            fail(SasErrorReason::InvalidValue, {f}, who + " has a point that is not an object with a numeric value");
+        const bool hasTemperature = p.contains("temperature");
+        if (hasTemperature && !p.at("temperature").is_number())
+            fail(SasErrorReason::InvalidValue, {f}, who + " has a point whose temperature is not a number (a figure "
+                 "printed without a temperature omits the key)");
+        RatingLimit limit = RatingLimit::UNLABELLED;
+        if (p.contains("limitedBy")) {
+            const json& l = p.at("limitedBy");
+            if (l == "silicon") limit = RatingLimit::SILICON;
+            else if (l == "package") limit = RatingLimit::PACKAGE;
+            else fail(SasErrorReason::InvalidValue, {f}, who + " has a point whose limitedBy is not silicon or package");
+        }
         bool isCase = true;
         if (p.contains("reference")) {
             const json& r = p.at("reference");
             if (r == "case") isCase = true;
             else if (r == "heatsink" || r == "junction") isCase = false;
             else fail(SasErrorReason::InvalidValue, {f}, who + " has a point whose reference is not case, heatsink or junction");
+            if (!hasTemperature)
+                fail(SasErrorReason::InvalidValue, {f}, who + " has a point with a reference and no temperature");
+        }
+        const size_t kind = static_cast<size_t>(limit);
+        if (!hasTemperature) {
+            if (noTemperature[kind])
+                fail(SasErrorReason::InvalidValue, {f}, who + " states two " + rating_limit_words(limit) +
+                     " figures without temperature");
+            noTemperature[kind] = p.at("value").get<double>();
+            continue;
         }
         if (!isCase || p.at("temperature").get<double>() != 25.0) continue;
-        const double v = p.at("value").get<double>();
-        if (at25 && *at25 != v) fail(SasErrorReason::InvalidValue, {f}, who + " states two different ratings at Tc = 25 C");
-        at25 = v;
+        if (at25[kind])
+            fail(SasErrorReason::InvalidValue, {f}, who + " states two " + rating_limit_words(limit) +
+                 " ratings at Tc = 25 C");
+        at25[kind] = p.at("value").get<double>();
     }
-    if (!at25)
+    bool hasCase25 = false;
+    for (const auto& v : at25) hasCase25 = hasCase25 || v.has_value();
+    if (!hasCase25)
         fail(SasErrorReason::InvalidValue, {f}, who + " states no case-referred rating at Tc = 25 C (a heatsink or "
-             "junction point is not one), " + why);
-    if (!signed_current_ok(*at25, sign))
-        fail(SasErrorReason::InvalidValue, {f}, who + " at Tc = 25 C (" + num(*at25) + ") is not " +
-             rating_sign_words(sign));
-    return std::fabs(*at25);
+             "junction point, or a point without temperature, is not one), " + why);
+    // The lowest applicable figure, by magnitude: every case point at 25 C and the package limit without temperature.
+    std::optional<double> lowest;
+    auto take = [&](const std::optional<double>& v, const std::string& what) {
+        if (!v) return;
+        if (!signed_current_ok(*v, sign))
+            fail(SasErrorReason::InvalidValue, {f}, who + " " + what + " (" + num(*v) + ") is not " +
+                 rating_sign_words(sign));
+        if (!lowest || std::fabs(*v) < *lowest) lowest = std::fabs(*v);
+    };
+    for (const auto& v : at25) take(v, "at Tc = 25 C");
+    take(noTemperature[static_cast<size_t>(RatingLimit::PACKAGE)], "package limit without temperature");
+    return *lowest;
 }
 
 // The PEAS behavioral piecewiseLinearDiode atom (S10, peas.json; pins anode, cathode).
@@ -1479,6 +1534,32 @@ const DiodeOffState& SasLoweringRequest::offState() const {
     if (!offState_)
         fail(SasErrorReason::InvalidRequest, {"offState"}, "a SPICE_DIODE_CARD request has no diode off state");
     return *offState_;
+}
+
+double continuous_current_rating_case_25c(const json& datasheetInfo, ContinuousCurrentRatingField field,
+                                          const std::string& name) {
+    const char* key = nullptr;
+    RatingSign sign = RatingSign::EITHER;
+    switch (field) {
+        case ContinuousCurrentRatingField::MOSFET_CONTINUOUS_DRAIN_CURRENT:
+            key = "continuousDrainCurrent";
+            sign = mosfet_rating_sign(datasheetInfo);
+            break;
+        case ContinuousCurrentRatingField::MOSFET_BODY_DIODE_CONTINUOUS_CURRENT:
+            key = "bodyDiodeContinuousCurrent";
+            sign = mosfet_rating_sign(datasheetInfo);
+            break;
+        case ContinuousCurrentRatingField::IGBT_CONTINUOUS_COLLECTOR_CURRENT:
+            key = "continuousCollectorCurrent";
+            sign = RatingSign::POSITIVE;   // an IGBT prints a positive collector current
+            break;
+    }
+    if (!key) throw std::logic_error("SAS: continuous_current_rating_case_25c: field is not a ContinuousCurrentRatingField");
+    if (!datasheetInfo.is_object() || !datasheetInfo.contains("electrical") || !datasheetInfo.at("electrical").is_object())
+        fail(SasErrorReason::MissingField, {"manufacturerInfo.datasheetInfo.electrical"},
+             "'" + name + "' has no datasheetInfo.electrical to read " + key + " from");
+    return rated_current_case_25c(datasheetInfo.at("electrical"), key, name,
+                                  "the continuous rating at Tc = 25 C was asked for", sign);
 }
 
 SasLoweringRequest request_from_json(const json& r) {

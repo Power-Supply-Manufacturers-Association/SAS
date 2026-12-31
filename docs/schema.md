@@ -834,9 +834,11 @@ sheet plots the characteristic at several conditions (e.g. `rdsOnVsId` at severa
 | `soa` | V_DS (V) | I_D (A) | Safe Operating Area boundary |
 | `thermalImpedance` | pulse width (s) | Z_th(j-c) (K/W) | Transient thermal impedance |
 
-The `*_to_cias` lowering fits the body diode over 10 to 100 % of `bodyDiodeContinuousCurrent` (in the list form its
-case point at T_c = 25 °C; a list without one, e.g. only heatsink or junction points, is refused `InvalidValue`, never
-substituted). Where a record states no
+The `*_to_cias` lowering fits the body diode over 10 to 100 % of `bodyDiodeContinuousCurrent` (in the list form the
+lowest applicable figure at T_c = 25 °C: the smallest magnitude among its case points at 25 °C, whatever their
+`limitedBy`, and a `package`-limited point printed without a temperature; a list without a case point at 25 °C, e.g.
+only heatsink or junction points or only points without temperature, is refused `InvalidValue`, never substituted).
+Where a record states no
 such rating (Texas Instruments prints none), the last drawn current of `bodyDiodeVf` takes its place, and the lowering
 reports that with the typed label `BODY_DIODE_CURVE_LAST_POINT`.
 
