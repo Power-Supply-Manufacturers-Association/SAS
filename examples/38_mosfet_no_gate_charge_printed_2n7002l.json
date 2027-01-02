@@ -1,0 +1,67 @@
+{
+  "mosfet": {
+    "manufacturerInfo": {
+      "name": "onsemi",
+      "reference": "2N7002L",
+      "datasheetUrl": "https://www.onsemi.com/download/data-sheet/pdf/2n7002l-d.pdf",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "2N7002L",
+          "technology": "Si",
+          "subType": "nChannel",
+          "case": "SOT-23"
+        },
+        "electrical": {
+          "drainSourceVoltage": 60,
+          "gateSourceVoltageMax": 20,
+          "continuousDrainCurrent": [
+            {
+              "value": 0.115,
+              "temperature": 25
+            },
+            {
+              "value": 0.075,
+              "temperature": 100
+            }
+          ],
+          "pulsedDrainCurrent": 0.8,
+          "onResistance": {
+            "maximum": 7.5
+          },
+          "onResistanceVgs": 10,
+          "onResistanceId": 0.5,
+          "gateThresholdVoltage": {
+            "minimum": 1,
+            "maximum": 2.5
+          },
+          "gateChargeNotPublished": true
+        },
+        "thermal": {
+          "junctionTemperatureMax": 150,
+          "junctionTemperatureMin": -55
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "onsemi 2N7002L/D datasheet, Rev. 11, June 2024",
+            "sourceUrl": "https://www.onsemi.com/download/data-sheet/pdf/2n7002l-d.pdf",
+            "retrievedDate": "2026-12-30",
+            "verification": "valuesReadFromSource",
+            "verificationDate": "2027-01-02"
+          },
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "onsemi 2N7002L/D datasheet, Rev. 11, June 2024",
+            "sourceUrl": "https://www.onsemi.com/download/data-sheet/pdf/2n7002l-d.pdf",
+            "retrievedDate": "2026-12-30",
+            "fields": [
+              "electrical.totalGateCharge"
+            ],
+            "verification": "partNamed",
+            "verificationDate": "2027-01-02"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -416,13 +416,13 @@ where the datasheet prints it (absent = not printed, never inferred or defaulted
 Electrical characteristics specific to MOSFETs. Closed object.
 
 **Required**: `drainSourceVoltage`, `onResistance`; `gateThresholdVoltage` and `totalGateCharge`
-unless `part.gateInterface` is `integratedDriver`; and, again unless `integratedDriver`, a
+(or `gateChargeNotPublished`, see [No gate charge on the datasheet](#no-gate-charge-on-the-datasheet)) unless `part.gateInterface` is `integratedDriver`; and, again unless `integratedDriver`, a
 continuous drain current rating: `continuousDrainCurrent` (case-referred)
 **or**, for a part whose datasheet rates I_D only at an ambient temperature, at least one
 [`ambientRatings`](#mosfetambientrating) point carrying `continuousDrainCurrent`.
 
 The field set lives in `mosfet.json#/$defs/electricalBase`, which requires the first two;
-`gateCharacteristicsRequired` requires `gateThresholdVoltage` and `totalGateCharge`;
+`gateCharacteristicsRequired` requires `gateThresholdVoltage` and `totalGateCharge` or its marker;
 `electrical` is the base plus `gateCharacteristicsRequired` plus the drain-current rule, written as
 `if (some ambientRatings point has continuousDrainCurrent) else required: ["continuousDrainCurrent"]`
 so a part with neither still fails with *'continuousDrainCurrent' is a required property*. A part
@@ -434,6 +434,17 @@ unwritable. `datasheetInfo.electrical` refs the base, and a `datasheetInfo.allOf
 `electrical` to it (and `gateCharacteristicsRequired` to every die's block) unless
 `part.gateInterface` is `integratedDriver`; the module `switch` block refs `electrical` directly,
 so a module switch position always requires the gate figures and a drain-current rating.
+
+#### No gate charge on the datasheet
+
+Some old small-signal FETs (onsemi 2N7002L) have a datasheet with no gate charge at all: no Q_g, Q_gs or Q_gd row and no
+gate-charge curve. Such a record states `gateChargeNotPublished: true` in the place of `totalGateCharge`. Then
+`totalGateCharge`, `totalGateChargeVgs`, `gateSourceCharge`, `gateDrainCharge`, `gateChargePoints` and `curves.gateCharge`
+are rejected, and `provenance` must hold an entry from the maker that lists `electrical.totalGateCharge`
+(`dies.<n>.electrical.totalGateCharge` for a multi-die part) with a verification that says the document was read.
+The marker is never used for a value nobody looked for, nor for a sheet that prints only the curve (onsemi BS270), and a
+missing gate charge is never written as zero. Module switches do not accept it.
+See `examples/38_mosfet_no_gate_charge_printed_2n7002l.json`.
 
 #### Integrated-driver GaN FETs
 
@@ -565,7 +576,8 @@ current, limited by Tvjmax: T_c = 25 °C value limited by bondwire 80.0 A; T_c =
 | `outputCapacitance` | number | No | F | C_oss -- output capacitance |
 | `reverseTransferCapacitance` | number | No | F | C_rss -- reverse transfer capacitance |
 | `capacitanceMeasurementVds` | number | No | V | V_DS at which capacitances are measured |
-| `totalGateCharge` | number | **Yes** (No for `integratedDriver`) | C | Q_g -- total gate charge |
+| `totalGateCharge` | number | **Yes** (No for `integratedDriver`; or `gateChargeNotPublished`) | C | Q_g -- total gate charge |
+| `gateChargeNotPublished` | boolean, only `true` | No | -- | The maker's datasheet was read and prints no gate charge, neither in a table nor as a curve. See [No gate charge on the datasheet](#no-gate-charge-on-the-datasheet) |
 | `gateSourceCharge` | number | No | C | Q_gs -- gate-source charge |
 | `gateDrainCharge` | number | No | C | Q_gd -- gate-drain (Miller) charge |
 | `gateChargePoints` | array of [mosfetGateChargePoint](#mosfetgatechargepoint) | No | — | Q_g / Q_gs / Q_gd at every printed gate drive, one entry per printed test row (`minItems: 1`, `uniqueItems`). The headline `totalGateCharge` / `totalGateChargeVgs`, `gateSourceCharge` and `gateDrainCharge` stay; when the array is present each headline value equals the same quantity of one point (Blade Runner). Also allowed per die and on MOSFET module switch positions |

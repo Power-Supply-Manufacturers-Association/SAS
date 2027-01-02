@@ -239,6 +239,9 @@
                             }
                         }
                     }
+                },
+                {
+                    "$ref": "#/$defs/gateChargeNotPublishedEvidence"
                 }
             ]
         },
@@ -399,6 +402,14 @@
                     "type": "number",
                     "description": "V_GS at which Q_g (totalGateCharge) is specified, in Volts"
                 },
+                "gateChargeNotPublished": {
+                    "description": "True when the maker's datasheet was read and prints no gate charge at all: no Q_g, Q_gs or Q_gd row and no gate-charge curve (old small-signal FETs such as onsemi 2N7002L). A sheet with only the curve (onsemi BS270) has published its gate charge: the marker is wrong there. Stands in the place of totalGateCharge; the gate-charge fields are then absent. Never used for a gate charge that was not looked for, and never as zero. Needs a provenance entry from the maker's documents that lists this electrical block's totalGateCharge.",
+                    "$comment": "Only true is accepted. Written as not-false because quicktype, which generates the C++ types, stops on a boolean const.",
+                    "type": "boolean",
+                    "not": {
+                        "const": false
+                    }
+                },
                 "gateSourceCharge": {
                     "type": "number",
                     "description": "Q_gs in Coulombs"
@@ -492,11 +503,51 @@
             ]
         },
         "gateCharacteristicsRequired": {
-            "description": "The gate figures a MOSFET with a gate pin always prints. Applied to the package-level electrical block and to every die of a part without part.gateInterface 'integratedDriver', and (through electrical) to every MOSFET module switch position.",
+            "description": "The gate figures of a MOSFET with a gate pin: V_GS(th), and Q_g or the statement that the maker prints none (gateChargeNotPublished). Applied to the package-level electrical block and to every die of a part without part.gateInterface 'integratedDriver', and (through electrical) to every MOSFET module switch position, where the marker is not accepted.",
             "required": [
-                "gateThresholdVoltage",
-                "totalGateCharge"
-            ]
+                "gateThresholdVoltage"
+            ],
+            "if": {
+                "required": [
+                    "gateChargeNotPublished"
+                ]
+            },
+            "then": {
+                "not": {
+                    "anyOf": [
+                        {
+                            "required": [
+                                "totalGateCharge"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "totalGateChargeVgs"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "gateSourceCharge"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "gateDrainCharge"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "gateChargePoints"
+                            ]
+                        }
+                    ]
+                }
+            },
+            "else": {
+                "required": [
+                    "totalGateCharge"
+                ]
+            }
         },
         "bodyDiodeForwardVoltageTestConditions": {
             "title": "bodyDiodeForwardVoltageTestConditions",
@@ -871,6 +922,94 @@
                 "thermalImpedance": {
                     "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Z_th(j-c) vs pulse width"
+                }
+            }
+        },
+        "gateChargeNotPublishedEvidence": {
+            "description": "gateChargeNotPublished is a claim about the maker's documents, so it needs evidence: a provenance entry, not retracted, that comes from the maker, lists the totalGateCharge looked for and records that the document was read. The schema can demand the evidence, not check that the claim is true. Same rule as part.technologyNotStated. A gate-charge curve contradicts the marker.",
+            "if": {
+                "anyOf": [
+                    {
+                        "required": [
+                            "electrical"
+                        ],
+                        "properties": {
+                            "electrical": {
+                                "required": [
+                                    "gateChargeNotPublished"
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "required": [
+                            "dies"
+                        ],
+                        "properties": {
+                            "dies": {
+                                "contains": {
+                                    "required": [
+                                        "electrical"
+                                    ],
+                                    "properties": {
+                                        "electrical": {
+                                            "required": [
+                                                "gateChargeNotPublished"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "then": {
+                "required": [
+                    "provenance"
+                ],
+                "properties": {
+                    "provenance": {
+                        "contains": {
+                            "properties": {
+                                "source": {
+                                    "enum": [
+                                        "manufacturerDatasheet",
+                                        "manufacturerParametric",
+                                        "manufacturerDatabase"
+                                    ]
+                                },
+                                "fields": {
+                                    "contains": {
+                                        "type": "string",
+                                        "pattern": "^(datasheetInfo\\.)?(dies\\.([0-9]+\\.)?)?electrical\\.totalGateCharge$"
+                                    }
+                                },
+                                "verification": {
+                                    "enum": [
+                                        "seriesConfirmed",
+                                        "partNamed",
+                                        "valuesReadFromSource"
+                                    ]
+                                },
+                                "retracted": {
+                                    "const": false
+                                }
+                            },
+                            "required": [
+                                "source",
+                                "fields",
+                                "verification"
+                            ]
+                        }
+                    },
+                    "curves": {
+                        "not": {
+                            "required": [
+                                "gateCharge"
+                            ]
+                        }
+                    }
                 }
             }
         }

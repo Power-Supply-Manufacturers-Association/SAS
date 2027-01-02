@@ -252,7 +252,9 @@
                     "then": {
                         "properties": {
                             "switch": {
-                                "$ref": "./mosfet.json#/$defs/electrical"
+                                "$ref": "./mosfet.json#/$defs/electrical",
+                                "$comment": "A module switch states its gate charge; the marker needs evidence this file does not ask for.",
+                                "not": {"required": ["gateChargeNotPublished"]}
                             }
                         }
                     }

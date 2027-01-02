@@ -3583,3 +3583,81 @@ def test_igbt_clamped_energy_point_needs_the_energy(sas_validator):
     doc, di = _igbt_di(IGBT_IGNITION)
     del di["electrical"]["selfClampedEnergyPoints"][0]["energy"]
     assert_invalid(sas_validator, doc)
+
+
+# ---------------------------------------------------------------------------
+# electrical.gateChargeNotPublished: in the place of totalGateCharge, with maker's evidence (Alf 2027-01-02, ruling 282)
+# ---------------------------------------------------------------------------
+NO_QG = "38_mosfet_no_gate_charge_printed_2n7002l.json"
+
+
+def _no_qg():
+    doc = _ex(NO_QG)
+    return doc, doc["mosfet"]["manufacturerInfo"]["datasheetInfo"]
+
+
+def test_gate_charge_not_published_example(sas_validator):
+    doc, di = _no_qg()
+    assert di["electrical"]["gateChargeNotPublished"] is True and "totalGateCharge" not in di["electrical"]
+    assert_valid(sas_validator, doc)
+
+
+def test_gate_charge_or_marker(sas_validator):
+    doc, di = _no_qg()
+    di["electrical"]["gateChargeNotPublished"] = False
+    assert_invalid(sas_validator, doc)      # false states nothing
+    del di["electrical"]["gateChargeNotPublished"]
+    assert_invalid(sas_validator, doc)      # neither
+    di["electrical"]["totalGateCharge"] = 1e-9
+    assert_valid(sas_validator, doc)        # the value alone
+
+
+@pytest.mark.parametrize("field, value", [
+    ("totalGateCharge", 1e-9), ("totalGateChargeVgs", 10), ("gateSourceCharge", 1e-10), ("gateDrainCharge", 1e-10),
+    ("gateChargePoints", [{"gateSourceVoltage": 10, "totalGateCharge": {"nominal": 1e-9}}])])
+def test_gate_charge_not_published_excludes_gate_charge(sas_validator, field, value):
+    doc, di = _no_qg()
+    di["electrical"][field] = value
+    assert_invalid(sas_validator, doc)
+
+
+def test_gate_charge_not_published_still_needs_threshold(sas_validator):
+    doc, di = _no_qg()
+    del di["electrical"]["gateThresholdVoltage"]
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("change", [
+    {"source": "distributor"}, {"fields": ["electrical.onResistance"]}, {"fields": None},
+    {"verification": "notAttempted"}, {"retracted": True, "retractionReason": "superseded"}])
+def test_gate_charge_not_published_needs_maker_evidence(sas_validator, change):
+    doc, di = _no_qg()
+    di["provenance"][1] = {k: v for k, v in {**di["provenance"][1], **change}.items() if v is not None}
+    assert_invalid(sas_validator, doc)
+
+
+def test_gate_charge_not_published_contradicts_a_curve(sas_validator):
+    doc, di = _no_qg()
+    curve = _ex("26_mosfet_rdson_typ_and_max_r6002end3tl1.json")["mosfet"]["manufacturerInfo"]["datasheetInfo"]["curves"]["gateCharge"]
+    di["curves"] = {"gateCharge": curve}
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("path, ok", [("dies.0.electrical.totalGateCharge", True), ("electrical.onResistance", False)])
+def test_gate_charge_not_published_per_die(sas_validator, path, ok):
+    doc, di = _no_qg()
+    e = di.pop("electrical")
+    e.pop("continuousDrainCurrent")
+    di["part"]["dieConfiguration"] = "dual"
+    di["dies"] = [{"name": n, "subType": "nChannel", "electrical": e} for n in ("Q1", "Q2")]
+    di["provenance"][1]["fields"] = [path]
+    (assert_valid if ok else assert_invalid)(sas_validator, doc)
+
+
+def test_gate_charge_not_published_refused_in_a_module(sas_validator, module_doc):
+    assert_valid(sas_validator, module_doc)
+    e = _module_electrical(module_doc)["switch"]
+    for k in ("totalGateCharge", "totalGateChargeVgs", "gateSourceCharge", "gateDrainCharge", "gateChargePoints"):
+        e.pop(k, None)
+    e["gateChargeNotPublished"] = True
+    assert_invalid(sas_validator, module_doc)

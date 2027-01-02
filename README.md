@@ -375,6 +375,7 @@ SAS/
 |   +-- 35_mosfet_package_limit_without_temperature_aot1404l.json  I_D 220 A at T_C = 25 C plus a package limit of 120 A printed with no temperature (a point without temperature)
 |   +-- 36_igbt_switching_points_fgh40t65upd.json  IGBT with every printed switching and V_CE(sat) row at 25 C and 175 C, and its co-packed diode
 |   +-- 37_igbt_ignition_clamped_energy_fgb3236_f085.json  ignition IGBT: clamped energy ratings, built-in gate resistors
+|   +-- 38_mosfet_no_gate_charge_printed_2n7002l.json      small-signal MOSFET whose datasheet prints no gate charge
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
