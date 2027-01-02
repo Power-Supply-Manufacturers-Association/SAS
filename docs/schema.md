@@ -296,8 +296,8 @@ field** — the device type is the top-level field name.
 | `case` | string | No | Package / case code (e.g., "TO-220", "SOT-23", "TO-263-3 (D2PAK)") |
 | `description` | string | No | Free-text part description as on the datasheet |
 | `aecQualification` | PEAS `aecQualification` | No | AEC standard and grade: `{standard*, grade}`, `standard` one of `Q100`, `Q101`, `Q102`, `Q103`, `Q104`, `Q200` |
-| `technology` | string (enum) | **Yes** (bjt, diode and optocoupler: or `technologyNotStated`) | `"Si"`, `"SiC"`, `"GaN"`, `"GaAs"`, `"Ge"` |
-| `technologyNotStated` | boolean, only `true` | No | **bjt, diode and optocoupler only** (every other device file rejects it). The maker's documents were read and name no semiconductor material (optocoupler: none for the output die). Stands in the place of `technology`; see [technology](#technology) |
+| `technology` | string (enum) | **Yes** (bjt, diode, igbt and optocoupler: or `technologyNotStated`) | `"Si"`, `"SiC"`, `"GaN"`, `"GaAs"`, `"Ge"` |
+| `technologyNotStated` | boolean, only `true` | No | **bjt, diode, igbt and optocoupler only** (every other device file rejects it). The maker's documents were read and name no semiconductor material (optocoupler: none for the output die). Stands in the place of `technology`; see [technology](#technology) |
 | `subType` | string (enum) | No | Per-device subtype — a **closed enum narrowed by each device file**, see [subType values](#subtype) |
 | `package` | string | No | Manufacturer's exact package designation (e.g. "PG-TDSON-8"); complements the generic `case` code |
 | `qualification` | string | No | Qualification grade (e.g. "Industrial", "Automotive (AEC-Q101)") |
@@ -1027,6 +1027,106 @@ Closed object. **Required**: `collectorEmitterVoltage`, `collectorEmitterSaturat
 | `powerDissipation` | number | No | W | P_D max |
 | `shortCircuitTime` | number | No | s | t_SC -- short-circuit withstand time |
 | `collectorEmitterClampVoltage` | number | No | V | Voltage at which the built-in collector-gate Zener clamp of a clamped (ignition) IGBT limits V_CE, as stated by the datasheet. Absent = not stated |
+| `pulsedCollectorCurrent` | number | No | A | I_CM, in A. Absent = not printed. |
+| `gateEmitterVoltageTransientMax` | number | No | V | Magnitude of the pulsed / transient V_GE rating, in V. Absent = not printed. |
+| `saturationPoints` | array of [igbtSaturationPoint](#igbtsaturationpoint) | No | -- | Every printed V_CE(sat) row. collectorEmitterSaturation stays the headline value and equals one of these rows. |
+| `switchingPoints` | array of [igbtSwitchingPoint](#igbtswitchingpoint) | No | -- | Every printed switching test. turnOnEnergy / turnOffEnergy stay the headline values. |
+| `gateEmitterCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | No | C | Q_ge, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `gateCollectorCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | No | C | Q_gc, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `outputCapacitance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | F | C_oes, in F. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `reverseTransferCapacitance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | F | C_res, in F. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `gatePlateauVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | No | V | Gate plateau voltage, in V, from a printed table row only. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `internalGateResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Ohm | Resistance in series with the gate inside the part, in Ohm. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `gateEmitterResistance` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Ohm | Built-in gate-emitter resistor, in Ohm. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `coPackedDiode` | [igbtCoPackedDiode](#igbtcopackeddiode) | No | -- | Data the sheet prints for the co-packed anti-parallel diode. Only with part.antiParallelDiode true. |
+| `selfClampedEnergyPoints` | array of [igbtSelfClampedEnergyPoint](#igbtselfclampedenergypoint) | No | -- | Self-clamped inductive energy ratings (ignition IGBTs). |
+
+### igbtSaturationPoint
+
+One printed V_CE(sat) row with its conditions. Closed object. `temperature` and `temperatureReference` come together.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `collectorCurrent` | number | **Yes** | I_C of the row, in A. Absent = not printed. |
+| `gateEmitterVoltage` | number | **Yes** | V_GE of the row, in V. Absent = not printed. |
+| `temperature` | number | No | Temperature the row is printed at, in degC. Absent = not printed. |
+| `temperatureReference` | string: `junction`, `case`, `ambient` | No | What the printed temperature refers to (T_J, T_C, T_A). |
+| `collectorEmitterSaturation` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | V_CE(sat) of the row, in V. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+
+### igbtSwitchingPoint
+
+One printed switching test: times and energies measured under one set of conditions. Closed object. At least one of `turnOnDelay`, `riseTime`, `turnOffDelay`, `fallTime`, `turnOnEnergy`, `turnOffEnergy`, `totalSwitchingEnergy`. `temperature` and `temperatureReference` come together.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `load` | string: `inductive`, `resistive` | No | Load of the test. Absent = not printed. |
+| `supplyVoltage` | number | No | V_CC (V_CE) of the test, in V. Absent = not printed. |
+| `collectorCurrent` | number | No | I_C of the test, in A. Absent = not printed. |
+| `gateEmitterVoltageOn` | number | No | V_GE during turn-on, in V. Absent = not printed. |
+| `gateEmitterVoltageOff` | number | No | V_GE during turn-off, in V. Absent = not printed. |
+| `gateResistance` | number | No | External gate resistor R_G, in Ohm. Absent = not printed. |
+| `loadInductance` | number | No | Load inductance, in H. Absent = not printed. |
+| `temperature` | number | No | Temperature the row is printed at, in degC. Absent = not printed. |
+| `temperatureReference` | string: `junction`, `case`, `ambient` | No | What the printed temperature refers to (T_J, T_C, T_A). |
+| `turnOnDelay` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_d(on), in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `riseTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_r, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `turnOffDelay` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_d(off), in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `fallTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_f, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `turnOnEnergy` | [dimensionWithTolerance](#dimensionwithtolerance) | No | E_on, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `turnOffEnergy` | [dimensionWithTolerance](#dimensionwithtolerance) | No | E_off, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `totalSwitchingEnergy` | [dimensionWithTolerance](#dimensionwithtolerance) | No | E_ts, in J, as printed, never summed here. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `turnOnEnergyIncludesDiodeRecovery` | boolean | No | Whether the sheet says E_on includes the recovery loss of the diode. Absent = not stated. |
+
+### igbtCoPackedDiode
+
+Data the sheet prints for the co-packed anti-parallel diode. Only with part.antiParallelDiode true. Closed object.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `continuousForwardCurrent` | number or array, as `continuousCollectorCurrent` | No | I_F ratings with their temperatures, same form as continuousCollectorCurrent. |
+| `pulsedForwardCurrent` | number | No | I_FM, in A. Absent = not printed. |
+| `forwardVoltagePoints` | array of [igbtDiodeForwardPoint](#igbtdiodeforwardpoint) | No | Every printed V_F row. |
+| `reverseRecoveryPoints` | array of [igbtDiodeRecoveryPoint](#igbtdioderecoverypoint) | No | Every printed recovery test. |
+| `thermalResistanceJunctionCase` | [dimensionWithTolerance](#dimensionwithtolerance) | No | R_th(j-c) of the diode, in K/W; the IGBT value stays in thermal. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+
+### igbtDiodeForwardPoint
+
+One printed forward-voltage row of the co-packed diode. Closed object. `temperature` and `temperatureReference` come together.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `forwardCurrent` | number | **Yes** | I_F, in A. Absent = not printed. |
+| `temperature` | number | No | Temperature the row is printed at, in degC. Absent = not printed. |
+| `temperatureReference` | string: `junction`, `case`, `ambient` | No | What the printed temperature refers to (T_J, T_C, T_A). |
+| `forwardVoltage` | [dimensionWithTolerance](#dimensionwithtolerance) | **Yes** | V_F, in V. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+
+### igbtDiodeRecoveryPoint
+
+One printed reverse-recovery test of the co-packed diode. Closed object. At least one of `reverseRecoveryTime`, `reverseRecoveryCharge`, `reverseRecoveryEnergy`, `peakReverseRecoveryCurrent`. `temperature` and `temperatureReference` come together.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `forwardCurrent` | number | No | I_F, in A. Absent = not printed. |
+| `currentSlope` | number | No | Magnitude of dI_F/dt, in A/s. Absent = not printed. |
+| `reverseVoltage` | number | No | V_R, in V. Absent = not printed. |
+| `temperature` | number | No | Temperature the row is printed at, in degC. Absent = not printed. |
+| `temperatureReference` | string: `junction`, `case`, `ambient` | No | What the printed temperature refers to (T_J, T_C, T_A). |
+| `reverseRecoveryTime` | [dimensionWithTolerance](#dimensionwithtolerance) | No | t_rr, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `reverseRecoveryCharge` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Q_rr, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `reverseRecoveryEnergy` | [dimensionWithTolerance](#dimensionwithtolerance) | No | E_rec, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+| `peakReverseRecoveryCurrent` | [dimensionWithTolerance](#dimensionwithtolerance) | No | Magnitude of I_rrm, in A. Printed typical in nominal, printed minimum / maximum in minimum / maximum. |
+
+### igbtSelfClampedEnergyPoint
+
+One self-clamped (avalanche) energy rating of an ignition IGBT. Closed object. `temperature` and `temperatureReference` come together.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `energy` | number | **Yes** | E_SCIS, in J. Absent = not printed. |
+| `collectorCurrent` | number | No | I_SCIS, in A. Absent = not printed. |
+| `loadInductance` | number | No | L, in H. Absent = not printed. |
+| `temperature` | number | No | Temperature the row is printed at, in degC. Absent = not printed. |
+| `temperatureReference` | string: `junction`, `case`, `ambient` | No | What the printed temperature refers to (T_J, T_C, T_A). |
 
 ### igbtModelParams
 
@@ -2114,7 +2214,7 @@ same ten values), where it states the *required* device type.
 
 ### technology
 
-Semiconductor material (`utils.json#/$defs/semiconductorMaterial`): `part.technology` (required, see below for bjt, diode and optocoupler) and
+Semiconductor material (`utils.json#/$defs/semiconductorMaterial`): `part.technology` (required, see below for bjt, diode, igbt and optocoupler) and
 the requirement-side `allowedTechnologies`.
 
 | Value | Description |
@@ -2125,7 +2225,7 @@ the requirement-side `allowedTechnologies`.
 | `"GaAs"` | Gallium Arsenide |
 | `"Ge"` | Germanium |
 
-**A part whose sheet names no material.** A `bjt`, `diode` or `optocoupler` part carries exactly one of `technology` and
+**A part whose sheet names no material.** A `bjt`, `diode`, `igbt` or `optocoupler` part carries exactly one of `technology` and
 `technologyNotStated: true`, never both, never neither. All other device files require `technology`.
 
 - The marker is a claim about the maker's documents, so the record must back it: at least one

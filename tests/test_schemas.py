@@ -3159,13 +3159,14 @@ def test_ambient_point_body_diode_current_stays_a_number(sas_validator):
 
 
 # ---------------------------------------------------------------------------
-# part.technologyNotStated: bjt, diode and optocoupler only, in the place of technology, with maker's evidence
+# part.technologyNotStated: bjt, diode, igbt and optocoupler only, in the place of technology, with maker's evidence
 # ---------------------------------------------------------------------------
 NO_TECH = {"source": "manufacturerDatasheet", "sourceName": "X data sheet", "fields": ["part.technology"],
            "verification": "partNamed", "verificationDate": "2026-12-29"}
 NO_TECH_EXAMPLES = [("bjt", "30_bjt_quad_no_technology_mat14.json"),
                     ("diode", "29_esd_typical_only_cj_pesd5v0l2bt_q.json"),
-                    ("optocoupler", "11_optocoupler_vo617a_3.json")]
+                    ("optocoupler", "11_optocoupler_vo617a_3.json"),
+                    ("igbt", "37_igbt_ignition_clamped_energy_fgb3236_f085.json")]
 
 
 def _no_tech(device, example, **evidence):
@@ -3244,18 +3245,20 @@ def test_technology_still_required_on_other_devices(sas_validator, device, examp
     assert_invalid(sas_validator, _no_tech(device, example)[0])
 
 
-def test_technology_still_required_on_igbt(sas_validator):
+def test_igbt_technology_or_marker(sas_validator):
+    """Alf 2027-01-02: an IGBT whose sheet names no material carries the marker, with the maker's evidence."""
     doc = _igbt()
     assert_valid(sas_validator, doc)
     di = doc["igbt"]["manufacturerInfo"]["datasheetInfo"]
     del di["part"]["technology"]
-    assert_invalid(sas_validator, doc)
+    assert_invalid(sas_validator, doc)      # neither
     di["part"]["technologyNotStated"] = True
+    assert_invalid(sas_validator, doc)      # marker without evidence
     di["provenance"] = [NO_TECH]
-    assert_invalid(sas_validator, doc)
+    assert_valid(sas_validator, doc)
 
 
-@pytest.mark.parametrize("device", ["bjt", "diode", "optocoupler"])
+@pytest.mark.parametrize("device", ["bjt", "diode", "igbt", "optocoupler"])
 def test_seed_needs_no_technology(sas_validator, device):
     assert_valid(sas_validator, {device: {}})
 
@@ -3514,3 +3517,69 @@ def test_point_without_temperature_accepted_reversed_base_cases(sas_validator, m
         assert_valid(sas_validator, doc)
     _igbt_module(module_doc)["continuousCollectorCurrent"] = [{"value": 115}]
     assert_valid(sas_validator, module_doc)
+
+
+# ---------------------------------------------------------------------------
+# IGBT rows as printed: switchingPoints, saturationPoints, coPackedDiode, selfClampedEnergyPoints (approved 2027-01-02)
+# ---------------------------------------------------------------------------
+IGBT_FULL = "36_igbt_switching_points_fgh40t65upd.json"
+IGBT_IGNITION = "37_igbt_ignition_clamped_energy_fgb3236_f085.json"
+
+
+def _igbt_di(example=IGBT_FULL):
+    doc = _ex(example)
+    return doc, doc["igbt"]["manufacturerInfo"]["datasheetInfo"]
+
+
+@pytest.mark.parametrize("example", [IGBT_FULL, IGBT_IGNITION])
+def test_igbt_printed_rows_examples(sas_validator, example):
+    assert_valid(sas_validator, _igbt_di(example)[0])
+
+
+@pytest.mark.parametrize("flag", [None, False])
+def test_igbt_diode_block_needs_the_diode_flag(sas_validator, flag):
+    doc, di = _igbt_di()
+    di["part"].pop("antiParallelDiode")
+    if flag is not None:
+        di["part"]["antiParallelDiode"] = flag
+    assert_invalid(sas_validator, doc)
+    del di["electrical"]["coPackedDiode"]
+    assert_valid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("block, change", [
+    ("switchingPoints", {"remark": "typical"}), ("switchingPoints", {"load": "half bridge"}),
+    ("switchingPoints", {"gateResistance": -1}), ("switchingPoints", {"supplyVoltage": 0}),
+    ("switchingPoints", {"turnOnEnergy": None, "turnOnEnergyIncludesDiodeRecovery": True}),
+    ("saturationPoints", {"remark": "x"}), ("saturationPoints", {"temperatureReference": "board"})])
+def test_igbt_point_rejects(sas_validator, block, change):
+    doc, di = _igbt_di()
+    row = di["electrical"][block][0]
+    for k, v in change.items():
+        if v is None:
+            row.pop(k)
+        else:
+            row[k] = v
+    assert_invalid(sas_validator, doc)
+
+
+@pytest.mark.parametrize("block, field", [
+    ("switchingPoints", "temperatureReference"), ("switchingPoints", "temperature"),
+    ("saturationPoints", "collectorCurrent"), ("saturationPoints", "gateEmitterVoltage"),
+    ("saturationPoints", "collectorEmitterSaturation")])
+def test_igbt_point_needs(sas_validator, block, field):
+    doc, di = _igbt_di()
+    del di["electrical"][block][0][field]
+    assert_invalid(sas_validator, doc)
+
+
+def test_igbt_switching_point_needs_a_measured_value(sas_validator):
+    doc, di = _igbt_di()
+    di["electrical"]["switchingPoints"][0] = {"collectorCurrent": 40.0}
+    assert_invalid(sas_validator, doc)
+
+
+def test_igbt_clamped_energy_point_needs_the_energy(sas_validator):
+    doc, di = _igbt_di(IGBT_IGNITION)
+    del di["electrical"]["selfClampedEnergyPoints"][0]["energy"]
+    assert_invalid(sas_validator, doc)

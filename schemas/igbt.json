@@ -124,10 +124,10 @@
                                         }
                                     }
                                 }
-                            },
-                            "required": [
-                                "technology"
-                            ]
+                            }
+                        },
+                        {
+                            "$ref": "./utils.json#/$defs/technologyOrNotStated"
                         }
                     ],
                     "unevaluatedProperties": false
@@ -155,6 +155,40 @@
             "required": [
                 "part",
                 "electrical"
+            ],
+            "allOf": [
+                {
+                    "$comment": "The data of a co-packed diode need the flag that says there is one.",
+                    "if": {
+                        "properties": {
+                            "electrical": {
+                                "required": [
+                                    "coPackedDiode"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "electrical"
+                        ]
+                    },
+                    "then": {
+                        "properties": {
+                            "part": {
+                                "required": [
+                                    "antiParallelDiode"
+                                ],
+                                "properties": {
+                                    "antiParallelDiode": {
+                                        "const": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "$ref": "./utils.json#/$defs/technologyNotStatedEvidence"
+                }
             ]
         },
         "electrical": {
@@ -217,6 +251,71 @@
                 "collectorEmitterClampVoltage": {
                     "type": "number",
                     "description": "Collector-emitter voltage in Volts at which the built-in collector-gate Zener clamp of a clamped (ignition) IGBT limits the voltage, as stated by the datasheet. Absent = not stated (no clamp stated). Never inferred from the part number."
+                },
+                "pulsedCollectorCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_CM, in A. Absent = not printed."
+                },
+                "gateEmitterVoltageTransientMax": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Magnitude of the pulsed / transient V_GE rating, in V. Absent = not printed."
+                },
+                "saturationPoints": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/saturationPoint"
+                    },
+                    "description": "Every printed V_CE(sat) row. collectorEmitterSaturation stays the headline value and equals one of these rows."
+                },
+                "switchingPoints": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/switchingPoint"
+                    },
+                    "description": "Every printed switching test. turnOnEnergy / turnOffEnergy stay the headline values."
+                },
+                "gateEmitterCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_ge, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "gateCollectorCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_gc, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "outputCapacitance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "C_oes, in F. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "reverseTransferCapacitance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "C_res, in F. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "gatePlateauVoltage": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Gate plateau voltage, in V, from a printed table row only. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "internalGateResistance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Resistance in series with the gate inside the part, in Ohm. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "gateEmitterResistance": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Built-in gate-emitter resistor, in Ohm. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "coPackedDiode": {
+                    "$ref": "#/$defs/coPackedDiode"
+                },
+                "selfClampedEnergyPoints": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/selfClampedEnergyPoint"
+                    },
+                    "description": "Self-clamped inductive energy ratings (ignition IGBTs)."
                 }
             },
             "required": [
@@ -275,6 +374,402 @@
                     "$ref": "https://psma.com/peas/utils.json#/$defs/curveOrFamily",
                     "description": "Safe Operating Area"
                 }
+            }
+        },
+        "saturationPoint": {
+            "title": "igbtSaturationPoint",
+            "description": "One printed V_CE(sat) row with its conditions.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "collectorCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_C of the row, in A. Absent = not printed."
+                },
+                "gateEmitterVoltage": {
+                    "type": "number",
+                    "description": "V_GE of the row, in V. Absent = not printed."
+                },
+                "temperature": {
+                    "type": "number",
+                    "description": "Temperature the row is printed at, in degC. Absent = not printed."
+                },
+                "temperatureReference": {
+                    "type": "string",
+                    "enum": [
+                        "junction",
+                        "case",
+                        "ambient"
+                    ],
+                    "description": "What the printed temperature refers to (T_J, T_C, T_A)."
+                },
+                "collectorEmitterSaturation": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "V_CE(sat) of the row, in V. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                }
+            },
+            "required": [
+                "collectorCurrent",
+                "gateEmitterVoltage",
+                "collectorEmitterSaturation"
+            ],
+            "dependentRequired": {
+                "temperature": [
+                    "temperatureReference"
+                ],
+                "temperatureReference": [
+                    "temperature"
+                ]
+            }
+        },
+        "switchingPoint": {
+            "title": "igbtSwitchingPoint",
+            "description": "One printed switching test: times and energies measured under one set of conditions.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "load": {
+                    "type": "string",
+                    "enum": [
+                        "inductive",
+                        "resistive"
+                    ],
+                    "description": "Load of the test. Absent = not printed."
+                },
+                "supplyVoltage": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "V_CC (V_CE) of the test, in V. Absent = not printed."
+                },
+                "collectorCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_C of the test, in A. Absent = not printed."
+                },
+                "gateEmitterVoltageOn": {
+                    "type": "number",
+                    "description": "V_GE during turn-on, in V. Absent = not printed."
+                },
+                "gateEmitterVoltageOff": {
+                    "type": "number",
+                    "description": "V_GE during turn-off, in V. Absent = not printed."
+                },
+                "gateResistance": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "External gate resistor R_G, in Ohm. Absent = not printed."
+                },
+                "loadInductance": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Load inductance, in H. Absent = not printed."
+                },
+                "temperature": {
+                    "type": "number",
+                    "description": "Temperature the row is printed at, in degC. Absent = not printed."
+                },
+                "temperatureReference": {
+                    "type": "string",
+                    "enum": [
+                        "junction",
+                        "case",
+                        "ambient"
+                    ],
+                    "description": "What the printed temperature refers to (T_J, T_C, T_A)."
+                },
+                "turnOnDelay": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "t_d(on), in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "riseTime": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "t_r, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "turnOffDelay": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "t_d(off), in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "fallTime": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "t_f, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "turnOnEnergy": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "E_on, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "turnOffEnergy": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "E_off, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "totalSwitchingEnergy": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "E_ts, in J, as printed, never summed here. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "turnOnEnergyIncludesDiodeRecovery": {
+                    "type": "boolean",
+                    "description": "Whether the sheet says E_on includes the recovery loss of the diode. Absent = not stated."
+                }
+            },
+            "required": [],
+            "dependentRequired": {
+                "temperature": [
+                    "temperatureReference"
+                ],
+                "temperatureReference": [
+                    "temperature"
+                ],
+                "turnOnEnergyIncludesDiodeRecovery": [
+                    "turnOnEnergy"
+                ]
+            },
+            "anyOf": [
+                {
+                    "required": [
+                        "turnOnDelay"
+                    ]
+                },
+                {
+                    "required": [
+                        "riseTime"
+                    ]
+                },
+                {
+                    "required": [
+                        "turnOffDelay"
+                    ]
+                },
+                {
+                    "required": [
+                        "fallTime"
+                    ]
+                },
+                {
+                    "required": [
+                        "turnOnEnergy"
+                    ]
+                },
+                {
+                    "required": [
+                        "turnOffEnergy"
+                    ]
+                },
+                {
+                    "required": [
+                        "totalSwitchingEnergy"
+                    ]
+                }
+            ]
+        },
+        "diodeForwardPoint": {
+            "title": "igbtDiodeForwardPoint",
+            "description": "One printed forward-voltage row of the co-packed diode.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "forwardCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_F, in A. Absent = not printed."
+                },
+                "temperature": {
+                    "type": "number",
+                    "description": "Temperature the row is printed at, in degC. Absent = not printed."
+                },
+                "temperatureReference": {
+                    "type": "string",
+                    "enum": [
+                        "junction",
+                        "case",
+                        "ambient"
+                    ],
+                    "description": "What the printed temperature refers to (T_J, T_C, T_A)."
+                },
+                "forwardVoltage": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "V_F, in V. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                }
+            },
+            "required": [
+                "forwardCurrent",
+                "forwardVoltage"
+            ],
+            "dependentRequired": {
+                "temperature": [
+                    "temperatureReference"
+                ],
+                "temperatureReference": [
+                    "temperature"
+                ]
+            }
+        },
+        "diodeRecoveryPoint": {
+            "title": "igbtDiodeRecoveryPoint",
+            "description": "One printed reverse-recovery test of the co-packed diode.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "forwardCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_F, in A. Absent = not printed."
+                },
+                "currentSlope": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Magnitude of dI_F/dt, in A/s. Absent = not printed."
+                },
+                "reverseVoltage": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "V_R, in V. Absent = not printed."
+                },
+                "temperature": {
+                    "type": "number",
+                    "description": "Temperature the row is printed at, in degC. Absent = not printed."
+                },
+                "temperatureReference": {
+                    "type": "string",
+                    "enum": [
+                        "junction",
+                        "case",
+                        "ambient"
+                    ],
+                    "description": "What the printed temperature refers to (T_J, T_C, T_A)."
+                },
+                "reverseRecoveryTime": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "t_rr, in s. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "reverseRecoveryCharge": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Q_rr, in C. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "reverseRecoveryEnergy": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "E_rec, in J. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                },
+                "peakReverseRecoveryCurrent": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "Magnitude of I_rrm, in A. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                }
+            },
+            "required": [],
+            "dependentRequired": {
+                "temperature": [
+                    "temperatureReference"
+                ],
+                "temperatureReference": [
+                    "temperature"
+                ]
+            },
+            "anyOf": [
+                {
+                    "required": [
+                        "reverseRecoveryTime"
+                    ]
+                },
+                {
+                    "required": [
+                        "reverseRecoveryCharge"
+                    ]
+                },
+                {
+                    "required": [
+                        "reverseRecoveryEnergy"
+                    ]
+                },
+                {
+                    "required": [
+                        "peakReverseRecoveryCurrent"
+                    ]
+                }
+            ]
+        },
+        "coPackedDiode": {
+            "title": "igbtCoPackedDiode",
+            "description": "Data the sheet prints for the co-packed anti-parallel diode. Only with part.antiParallelDiode true.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "continuousForwardCurrent": {
+                    "$ref": "./utils.json#/$defs/continuousCurrentRating",
+                    "description": "I_F ratings with their temperatures, same form as continuousCollectorCurrent."
+                },
+                "pulsedForwardCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_FM, in A. Absent = not printed."
+                },
+                "forwardVoltagePoints": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/diodeForwardPoint"
+                    },
+                    "description": "Every printed V_F row."
+                },
+                "reverseRecoveryPoints": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/diodeRecoveryPoint"
+                    },
+                    "description": "Every printed recovery test."
+                },
+                "thermalResistanceJunctionCase": {
+                    "$ref": "https://psma.com/peas/utils.json#/$defs/dimensionWithTolerance",
+                    "description": "R_th(j-c) of the diode, in K/W; the IGBT value stays in thermal. Printed typical in nominal, printed minimum / maximum in minimum / maximum."
+                }
+            },
+            "required": [],
+            "minProperties": 1
+        },
+        "selfClampedEnergyPoint": {
+            "title": "igbtSelfClampedEnergyPoint",
+            "description": "One self-clamped (avalanche) energy rating of an ignition IGBT.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "energy": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "E_SCIS, in J. Absent = not printed."
+                },
+                "collectorCurrent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "I_SCIS, in A. Absent = not printed."
+                },
+                "loadInductance": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "L, in H. Absent = not printed."
+                },
+                "temperature": {
+                    "type": "number",
+                    "description": "Temperature the row is printed at, in degC. Absent = not printed."
+                },
+                "temperatureReference": {
+                    "type": "string",
+                    "enum": [
+                        "junction",
+                        "case",
+                        "ambient"
+                    ],
+                    "description": "What the printed temperature refers to (T_J, T_C, T_A)."
+                }
+            },
+            "required": [
+                "energy"
+            ],
+            "dependentRequired": {
+                "temperature": [
+                    "temperatureReference"
+                ],
+                "temperatureReference": [
+                    "temperature"
+                ]
             }
         }
     }

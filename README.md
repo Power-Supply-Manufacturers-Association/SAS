@@ -207,7 +207,7 @@ document.
 
 ### IGBT
 
-- **electrical** -- V_CE, V_CE(sat), I_C, E_on, E_off, Q_g, V_GE(th), C_ies, short-circuit time
+- **electrical** -- V_CE, V_CE(sat), I_C, E_on, E_off, Q_g, V_GE(th), C_ies, short-circuit time; every printed row with its conditions in `saturationPoints[]` and `switchingPoints[]`; the co-packed diode's own data in `coPackedDiode`; clamped-energy ratings of ignition IGBTs
 - **modelParams** -- SPICE parameters: VTO, KP, EON, EOFF
 - **curves** -- V_CE(sat) vs I_C, E_on vs I_C, E_off vs I_C, thermal impedance, SOA
 
@@ -373,6 +373,8 @@ SAS/
 |   +-- 33_thyristor_quadrac_alternistor_q6015lthtp.json  600 V / 15 A alternistor quadrac
 |   +-- 34_mosfet_silicon_and_package_limit_fdb016n04al7.json  I_D printed twice at T_C = 25 C: 306 A silicon limited, 160 A package limited (limitedBy)
 |   +-- 35_mosfet_package_limit_without_temperature_aot1404l.json  I_D 220 A at T_C = 25 C plus a package limit of 120 A printed with no temperature (a point without temperature)
+|   +-- 36_igbt_switching_points_fgh40t65upd.json  IGBT with every printed switching and V_CE(sat) row at 25 C and 175 C, and its co-packed diode
+|   +-- 37_igbt_ignition_clamped_energy_fgb3236_f085.json  ignition IGBT: clamped energy ratings, built-in gate resistors
 |
 +-- src/                      C++ converter layer (semiconductor PEAS -> CIAS)
 +-- tests/                    pytest schema tests + C++ converter tests
@@ -520,7 +522,7 @@ Key features demonstrated:
 
 | Section | Key Fields |
 |---------|------------|
-| **part** | partNumber, technology (bjt, diode and optocoupler: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`, mosfet also `fullBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
+| **part** | partNumber, technology (bjt, diode, igbt and optocoupler: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`, mosfet also `fullBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
 | **thermal** | R_th(j-c), R_th(j-a), R_th(c-s), T_j min/max, fosterNetwork |
 | **mechanical** | assemblyType (PEAS connectionType: smt/tht/chassis/...), case, length, width, height, weight |
 | **provenance** | data-source trail: source, sourceName, sourceUrl, retrievedDate, fields |

@@ -1,0 +1,285 @@
+{
+  "igbt": {
+    "manufacturerInfo": {
+      "name": "onsemi",
+      "reference": "FGH40T65UPD",
+      "datasheetUrl": "https://www.onsemi.com/download/data-sheet/pdf/fgh40t65upd-d.pdf",
+      "status": "obsolete",
+      "datasheetInfo": {
+        "part": {
+          "partNumber": "FGH40T65UPD",
+          "case": "TO-247",
+          "package": "TO-247-3LD",
+          "technology": "Si",
+          "subType": "nChannel",
+          "antiParallelDiode": true
+        },
+        "electrical": {
+          "collectorEmitterVoltage": 650.0,
+          "gateEmitterVoltageMax": 20.0,
+          "powerDissipation": 268.0,
+          "shortCircuitTime": 5e-06,
+          "gateThresholdVoltage": {
+            "minimum": 4.0,
+            "nominal": 6.0,
+            "maximum": 7.5
+          },
+          "collectorEmitterSaturation": 1.65,
+          "collectorEmitterSaturationIc": 40.0,
+          "collectorEmitterSaturationVge": 15.0,
+          "inputCapacitance": 2.73e-09,
+          "totalGateCharge": 1.77e-07,
+          "turnOnEnergy": 0.00159,
+          "turnOffEnergy": 0.00058,
+          "continuousCollectorCurrent": [
+            {
+              "value": 80.0,
+              "temperature": 25.0
+            },
+            {
+              "value": 40.0,
+              "temperature": 100.0
+            }
+          ],
+          "pulsedCollectorCurrent": 120.0,
+          "gateEmitterVoltageTransientMax": 25.0,
+          "saturationPoints": [
+            {
+              "collectorCurrent": 40.0,
+              "gateEmitterVoltage": 15.0,
+              "temperature": 25.0,
+              "temperatureReference": "case",
+              "collectorEmitterSaturation": {
+                "nominal": 1.65,
+                "maximum": 2.3
+              }
+            },
+            {
+              "collectorCurrent": 40.0,
+              "gateEmitterVoltage": 15.0,
+              "temperature": 175.0,
+              "temperatureReference": "case",
+              "collectorEmitterSaturation": {
+                "nominal": 2.1
+              }
+            }
+          ],
+          "switchingPoints": [
+            {
+              "load": "inductive",
+              "supplyVoltage": 400.0,
+              "collectorCurrent": 40.0,
+              "gateEmitterVoltageOn": 15.0,
+              "gateResistance": 7.0,
+              "temperature": 25.0,
+              "temperatureReference": "case",
+              "turnOnDelay": {
+                "nominal": 2e-08,
+                "maximum": 2.6e-08
+              },
+              "riseTime": {
+                "nominal": 2.6e-08,
+                "maximum": 3.4e-08
+              },
+              "turnOffDelay": {
+                "nominal": 1.44e-07,
+                "maximum": 1.87e-07
+              },
+              "fallTime": {
+                "nominal": 1.7e-08,
+                "maximum": 2.2e-08
+              },
+              "turnOnEnergy": {
+                "nominal": 0.00159,
+                "maximum": 0.0021
+              },
+              "turnOffEnergy": {
+                "nominal": 0.00058,
+                "maximum": 0.00076
+              },
+              "totalSwitchingEnergy": {
+                "nominal": 0.00217,
+                "maximum": 0.00286
+              }
+            },
+            {
+              "load": "inductive",
+              "supplyVoltage": 400.0,
+              "collectorCurrent": 40.0,
+              "gateEmitterVoltageOn": 15.0,
+              "gateResistance": 7.0,
+              "temperature": 175.0,
+              "temperatureReference": "case",
+              "turnOnDelay": {
+                "nominal": 1.9e-08
+              },
+              "riseTime": {
+                "nominal": 3.8e-08
+              },
+              "turnOffDelay": {
+                "nominal": 1.53e-07
+              },
+              "fallTime": {
+                "nominal": 6e-08
+              },
+              "turnOnEnergy": {
+                "nominal": 0.00184
+              },
+              "turnOffEnergy": {
+                "nominal": 0.00098
+              },
+              "totalSwitchingEnergy": {
+                "nominal": 0.00282
+              }
+            }
+          ],
+          "gateEmitterCharge": {
+            "nominal": 2.3e-08,
+            "maximum": 3.5e-08
+          },
+          "gateCollectorCharge": {
+            "nominal": 1e-07,
+            "maximum": 1.5e-07
+          },
+          "outputCapacitance": {
+            "nominal": 8.2e-11,
+            "maximum": 1.1e-10
+          },
+          "reverseTransferCapacitance": {
+            "nominal": 4.8e-11,
+            "maximum": 7.2e-11
+          },
+          "coPackedDiode": {
+            "continuousForwardCurrent": [
+              {
+                "value": 40.0,
+                "temperature": 25.0
+              },
+              {
+                "value": 20.0,
+                "temperature": 100.0
+              }
+            ],
+            "pulsedForwardCurrent": 120.0,
+            "forwardVoltagePoints": [
+              {
+                "forwardCurrent": 20.0,
+                "temperature": 25.0,
+                "temperatureReference": "case",
+                "forwardVoltage": {
+                  "nominal": 2.1,
+                  "maximum": 2.7
+                }
+              },
+              {
+                "forwardCurrent": 20.0,
+                "temperature": 175.0,
+                "temperatureReference": "case",
+                "forwardVoltage": {
+                  "nominal": 1.9
+                }
+              }
+            ],
+            "reverseRecoveryPoints": [
+              {
+                "forwardCurrent": 20.0,
+                "currentSlope": 200000000.0,
+                "temperature": 25.0,
+                "temperatureReference": "case",
+                "reverseRecoveryTime": {
+                  "nominal": 3.3e-08,
+                  "maximum": 4.3e-08
+                },
+                "reverseRecoveryCharge": {
+                  "nominal": 5.3e-08,
+                  "maximum": 7.4e-08
+                }
+              },
+              {
+                "forwardCurrent": 20.0,
+                "currentSlope": 200000000.0,
+                "temperature": 175.0,
+                "temperatureReference": "case",
+                "reverseRecoveryTime": {
+                  "nominal": 1.28e-07
+                },
+                "reverseRecoveryCharge": {
+                  "nominal": 3.41e-07
+                },
+                "reverseRecoveryEnergy": {
+                  "nominal": 9.6e-05
+                }
+              }
+            ],
+            "thermalResistanceJunctionCase": {
+              "nominal": 1.71
+            }
+          }
+        },
+        "thermal": {
+          "junctionTemperatureMin": -55.0,
+          "junctionTemperatureMax": 175.0,
+          "storageTemperature": {
+            "minimum": -55.0,
+            "maximum": 175.0
+          },
+          "thermalResistanceJunctionCase": {
+            "nominal": 0.56
+          },
+          "thermalResistanceJunctionAmbient": {
+            "nominal": 40.0
+          }
+        },
+        "mechanical": {
+          "case": "TO-247"
+        },
+        "provenance": [
+          {
+            "source": "manufacturerDatasheet",
+            "sourceName": "onsemi FGH40T65UPD datasheet",
+            "sourceUrl": "https://www.onsemi.com/download/data-sheet/pdf/fgh40t65upd-d.pdf",
+            "retrievedDate": "2026-12-30",
+            "fields": [
+              "part.partNumber",
+              "part.case",
+              "part.package",
+              "part.subType",
+              "part.technology",
+              "part.antiParallelDiode",
+              "mechanical.case",
+              "electrical.collectorEmitterVoltage",
+              "electrical.gateEmitterVoltageMax",
+              "electrical.continuousCollectorCurrent",
+              "electrical.powerDissipation",
+              "electrical.shortCircuitTime",
+              "thermal.junctionTemperatureMin",
+              "thermal.junctionTemperatureMax",
+              "thermal.storageTemperature",
+              "thermal.thermalResistanceJunctionCase",
+              "thermal.thermalResistanceJunctionAmbient",
+              "electrical.gateThresholdVoltage",
+              "electrical.collectorEmitterSaturation",
+              "electrical.collectorEmitterSaturationIc",
+              "electrical.collectorEmitterSaturationVge",
+              "electrical.inputCapacitance",
+              "electrical.totalGateCharge",
+              "electrical.turnOnEnergy",
+              "electrical.turnOffEnergy"
+            ],
+            "verificationMethod": "numbers read from word positions of the text layer and typed from the page image; both agree"
+          },
+          {
+            "source": "manufacturerParametric",
+            "sourceName": "onsemi product page",
+            "sourceUrl": "https://www.onsemi.com/products/discrete-power-modules/igbts/fgh40t65upd",
+            "retrievedDate": "2026-12-30",
+            "fields": [
+              "manufacturerInfo.status"
+            ],
+            "verificationMethod": "product page, status column of the order-code table"
+          }
+        ]
+      }
+    }
+  }
+}
