@@ -94,7 +94,8 @@
                                         "independent",
                                         "commonDrain",
                                         "commonSource",
-                                        "halfBridge"
+                                        "halfBridge",
+                                        "fullBridge"
                                     ]
                                 },
                                 "ratedOperatingModes": {

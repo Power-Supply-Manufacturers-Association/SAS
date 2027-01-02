@@ -520,7 +520,7 @@ Key features demonstrated:
 
 | Section | Key Fields |
 |---------|------------|
-| **part** | partNumber, technology (bjt, diode and optocoupler: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
+| **part** | partNumber, technology (bjt, diode and optocoupler: or technologyNotStated), subType (per-device closed enum), case, package, qualification, dieConfiguration (`single`/`dual`/`complementary`/`array`), internalConnection (mosfet/igbt `independent`/`commonDrain`/`commonSource`/`halfBridge`, mosfet also `fullBridge`; diode `commonCathode`/`commonAnode`/`series`; bjt `commonEmitter`/`commonBase`/`commonCollector`/`currentMirror`) |
 | **thermal** | R_th(j-c), R_th(j-a), R_th(c-s), T_j min/max, fosterNetwork |
 | **mechanical** | assemblyType (PEAS connectionType: smt/tht/chassis/...), case, length, width, height, weight |
 | **provenance** | data-source trail: source, sourceName, sourceUrl, retrievedDate, fields |

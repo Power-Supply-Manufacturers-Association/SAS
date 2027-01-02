@@ -595,6 +595,28 @@ def test_internal_connection_enum_closed(sas_validator, mosfet_doc):
     assert_invalid(sas_validator, mosfet_doc)
 
 
+def _full_bridge(mosfet_doc):
+    """onsemi FDMQ8203: two N-channel and two P-channel die wired as an H-bridge."""
+    di = _mosfet_di(mosfet_doc)
+    di.pop("electrical", None)
+    di["part"].update(dieConfiguration="array", internalConnection="fullBridge")
+    di["part"].pop("subType", None)
+    di["dies"] = [_die("Q1", 0.11, "nChannel"), _die("Q2", 0.19, "pChannel"),
+                  _die("Q3", 0.19, "pChannel"), _die("Q4", 0.11, "nChannel")]
+    return mosfet_doc
+
+
+def test_mosfet_full_bridge_package(sas_validator, mosfet_doc):
+    assert_valid(sas_validator, _full_bridge(mosfet_doc))
+
+
+def test_mosfet_diode_bridge_word_rejected(sas_validator, mosfet_doc):
+    """'bridge' is the diode rectifier; four MOSFET die are a 'fullBridge'."""
+    doc = _full_bridge(mosfet_doc)
+    _mosfet_di(doc)["part"]["internalConnection"] = "bridge"
+    assert_invalid(sas_validator, doc)
+
+
 def test_single_die_configuration_does_not_require_dies(sas_validator, mosfet_doc):
     _mosfet_di(mosfet_doc)["part"]["dieConfiguration"] = "single"
     assert_valid(sas_validator, mosfet_doc)
@@ -859,7 +881,7 @@ def test_bjt_internal_connection_bjt_words(sas_validator, bjt_pair_doc, value):
     assert_valid(sas_validator, bjt_pair_doc)
 
 
-@pytest.mark.parametrize("value", ["commonDrain", "commonSource", "halfBridge", "commonCathode"])
+@pytest.mark.parametrize("value", ["commonDrain", "commonSource", "halfBridge", "fullBridge", "commonCathode"])
 def test_bjt_internal_connection_other_device_words_rejected(sas_validator, bjt_pair_doc, value):
     _bjt_di(bjt_pair_doc)["part"]["internalConnection"] = value
     assert_invalid(sas_validator, bjt_pair_doc)
